@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
 <title>Личный кабинет · FIVEROX Астрахань</title>
-<link rel="stylesheet" href="cabinet.css?v=r4"><script src="crm-config.js?v=r5" defer></script><script src="cabinet-regional.js?v=r7" defer></script>
+<link rel="stylesheet" href="cabinet.css?v=r4"><script src="crm-config.js?v=r5" defer></script><script src="cabinet-regional.js?v=20261128" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Перейти к содержимому</a>
@@ -31,7 +31,8 @@
   <div class="heading"><div><div class="eyebrow">Кабинет менеджера</div><h1>Партнёры Астрахани</h1><p id="identity" class="muted"></p></div><div class="actions"><a id="crmSheet" class="button" hidden target="_blank" rel="noopener">Открыть CRM-таблицу</a><button id="refresh" type="button">Обновить</button><button id="logout" type="button">Выйти</button></div></div>
   <div id="metrics" class="metrics" aria-live="polite"></div>
   <section class="panel controls"><div class="toolbar"><div class="views" role="group" aria-label="Вид CRM"><button id="listMode" type="button" aria-pressed="true">Список</button><button id="boardMode" type="button" aria-pressed="false">Воронка</button><button id="queueMode" type="button" aria-pressed="false">Очередь</button><button id="auditMode" type="button" aria-pressed="false">Журнал</button></div><span id="count" class="muted"></span></div>
-   <div class="filters"><label>Поиск<input id="search" type="search" placeholder="Название, город или ID"></label><label>Этап<select id="stageFilter"><option value="">Все этапы</option></select></label><label>Ответственный<select id="managerFilter"><option value="">Все менеджеры</option></select></label><label>Следующее действие<select id="dueFilter"><option value="">Все даты</option><option value="late">Просрочено</option><option value="today">Сегодня</option><option value="planned">Запланировано</option><option value="none">Без срока</option></select></label><label>Профиль<select id="qualificationFilter"><option value="">Вся база</option><option value="Подтверждено">Подтверждённые</option><option value="Кандидат">Кандидаты</option></select></label></div>
+   <div class="filters"><label>Территория<select id="leadAreaFilter">
+    <option value="region">Вся область</option><option value="astrakhan">Астрахань</option><option value="other">Область вне Астрахани</option></select></label><label>Поиск<input id="search" type="search" placeholder="Название, город или ID"></label><label>Этап<select id="stageFilter"><option value="">Все этапы</option></select></label><label>Ответственный<select id="managerFilter"><option value="">Все менеджеры</option></select></label><label>Следующее действие<select id="dueFilter"><option value="">Все даты</option><option value="late">Просрочено</option><option value="today">Сегодня</option><option value="planned">Запланировано</option><option value="none">Без срока</option></select></label><label>Квалификация<select id="qualificationFilter"><option value="">Все</option><option value="call">К обзвону</option><option value="Подтверждено">Подтверждённые</option><option value="Кандидат">Кандидаты</option></select></label></div>
   </section>
   <p id="moveStatus" class="status" role="status"></p><div id="moveRetry" class="actions" hidden></div>
   <p id="workspaceStatus" class="status" role="status"></p>

@@ -22,6 +22,16 @@
   let fast = false;
   const sectionLinks = [...document.querySelectorAll('[data-section]')];
   let renderedSection = null;
+  const areaFilter = $('leadAreaFilter');
+  const initialArea = new URLSearchParams(location.search).get('area');
+  if (['region','astrakhan','other'].includes(initialArea)) areaFilter.value = initialArea;
+  areaFilter.addEventListener('change', () => {
+    const url = new URL(location.href);
+    url.searchParams.set('area', areaFilter.value);
+    history.replaceState(history.state, '', url);
+    renderedSection = null;
+    renderResults();
+  });
   function showSection() {
     const requested = location.hash.slice(1);
     const section = ['market','leads','model'].includes(requested) ? requested : 'crm';
@@ -29,7 +39,7 @@
     $('main').hidden = reading;
     $('research').hidden = !reading;
     if (reading && renderedSection !== section) {
-      $('researchFrame').src = './index.html?embed=cabinet#' + section;
+      $('researchFrame').src = './index.html?embed=cabinet&area=' + encodeURIComponent($('leadAreaFilter').value) + '#' + section;
       renderedSection = section;
     }
     for (const link of sectionLinks) {
@@ -152,24 +162,53 @@
     if (!lead.due) return 'none';
     return lead.due < db.today ? 'late' : lead.due === db.today ? 'today' : 'planned';
   }
-  function renderMetrics() {
-    const rows = db.leads;
-    const values = [['Точек в CRM',rows.length],['В работе',rows.filter(row => !['Не обработан','Отложено','Клиент','Отказ'].includes(row.stage)).length],['Просрочено',rows.filter(row => dueKind(row)==='late').length],['Действия сегодня',rows.filter(row => dueKind(row)==='today').length],['Клиенты',rows.filter(row=>row.stage==='Клиент').length]];
+  const isNewLead = row => ['Новый','Не обработан'].includes(row.stage);
+  const activeStages = new Set(['Контакт установлен','Потребность выявлена','КП отправлено','Переговоры']);
+  const leadRank = row => row.canCall ? 0 : row.qualification === 'Подтверждено' ? 1 : 2;
+  function scopedLeads() {
+    return db.leads.filter(row => areaFilter.value === 'region' || (row.city === 'Астрахань') === (areaFilter.value === 'astrakhan'));
+  }
+  function renderMetrics(rows) {
+    const values = [
+      ['Карточек',rows.length],
+      ['Новые',rows.filter(isNewLead).length],
+      ['Назначено',rows.filter(row=>String(row.manager ?? '').trim()).length],
+      ['В работе',rows.filter(row=>activeStages.has(row.stage)).length],
+      ['Просрочено',rows.filter(row=>dueKind(row)==='late').length],
+      ['Действия сегодня',rows.filter(row=>dueKind(row)==='today').length],
+      ['Клиенты',rows.filter(row=>row.stage==='Клиент').length],
+    ];
     $('metrics').innerHTML = values.map(([label,value])=>'<article class="metric"><span>'+esc(label)+'</span><strong>'+value+'</strong></article>').join('');
   }
-  function matches() {
+  function matches(scoped) {
     const query = $('search').value.trim().toLocaleLowerCase('ru-RU');
-    return db.leads.filter(lead => (!query || [lead.name,lead.city,lead.id].some(value=>value.toLocaleLowerCase('ru-RU').includes(query))) && (!$('stageFilter').value || lead.stage===$('stageFilter').value || moves.has(lead.id)) && (!$('managerFilter').value || lead.manager===$('managerFilter').value) && (!$('qualificationFilter').value || lead.qualification===$('qualificationFilter').value) && (!$('dueFilter').value || dueKind(lead)===$('dueFilter').value));
+    const stage = $('stageFilter').value, manager = $('managerFilter').value, due = $('dueFilter').value;
+    const qualification = $('qualificationFilter').value;
+    return scoped.filter(lead =>
+      (!query || [lead.name,lead.city,lead.id].some(value=>value.toLocaleLowerCase('ru-RU').includes(query))) &&
+      (!stage || lead.stage===stage || moves.has(lead.id)) &&
+      (!manager || lead.manager===manager) &&
+      (!due || dueKind(lead)===due) &&
+      (!qualification || (qualification==='call' ? lead.canCall===true : lead.qualification===qualification))
+    ).sort((a,b)=>leadRank(a)-leadRank(b) || a.name.localeCompare(b.name,'ru'));
+  }
+  function qualificationCounts(rows) {
+    const filter = $('qualificationFilter');
+    const counts = [rows.length, rows.filter(row=>row.canCall===true).length,
+      rows.filter(row=>row.qualification==='Подтверждено').length,rows.filter(row=>row.qualification==='Кандидат').length];
+    ['Все','К обзвону','Подтверждённые','Кандидаты'].forEach((label,index)=>{
+      filter.options[index].textContent = label+' · '+counts[index];
+    });
   }
   function recordButton(lead, onBoard = false) {
     const button = document.createElement('button');
-    button.type='button'; button.className='record-button'; button.dataset.id=lead.id;
+    button.type='button'; button.className='record-button'; button.dataset.id=lead.id; button.dataset.rank=leadRank(lead);
     button.classList.toggle('draggable',onBoard && canEdit() && !moves.has(lead.id));
     const move = moves.get(lead.id);
     if (move) button.dataset.moveState = move.state;
     if (current?.id===lead.id) button.setAttribute('aria-current','true');
     const kind=dueKind(lead), dueText={late:'Просрочено',today:'Сегодня',planned:dateLabel(lead.due),none:'Без срока',closed:'Закрыто'}[kind];
-    button.innerHTML='<strong>'+esc(lead.name)+'</strong><p>'+esc([lead.city,lead.profile].filter(Boolean).join(' · '))+'</p><p>'+esc(lead.manager||'Ответственный не назначен')+'</p><span class="pill '+kind+'">'+esc(dueText)+'</span>'+(onBoard?'':' <span class="pill">'+esc(lead.stage)+'</span>');
+    button.innerHTML='<strong>'+esc(lead.name)+'</strong><p>'+esc([lead.city,lead.profile,['К обзвону','Уточнить телефон','Кандидат'][leadRank(lead)]].filter(Boolean).join(' · '))+'</p><p>'+esc(lead.manager||'Ответственный не назначен')+'</p><span class="pill '+kind+'">'+esc(dueText)+'</span>'+(onBoard?'':' <span class="pill">'+esc(lead.stage)+'</span>');
     if (move) {
       const status = document.createElement('span');
       status.className = 'move-state';
@@ -180,12 +219,15 @@
   }
   function renderResults() {
     if (!db || mode==='audit') return;
-    let rows=matches();
+    const scoped = scopedLeads();
+    qualificationCounts(scoped);
+    let rows=matches(scoped);
     if (mode==='queue') {
       const order={late:0,today:1,planned:2,none:3};
-      rows=rows.filter(row=>dueKind(row)!=='closed').sort((a,b)=>(order[dueKind(a)]-order[dueKind(b)])||a.due.localeCompare(b.due)||a.name.localeCompare(b.name,'ru'));
+      rows=rows.filter(row=>dueKind(row)!=='closed').sort((a,b)=>(leadRank(a)-leadRank(b))||(order[dueKind(a)]-order[dueKind(b)])||a.due.localeCompare(b.due)||a.name.localeCompare(b.name,'ru'));
     }
-    $('count').textContent='Показано '+rows.length+' из '+db.leads.length;
+    renderMetrics(rows);
+    $('count').textContent='Показано '+rows.length+' из '+scoped.length;
     $('layout').classList.toggle('board-layout',mode==='board');
     if (mode!=='board') $('results').replaceChildren(...rows.map(row=>recordButton(row)));
     else {
@@ -237,7 +279,7 @@
     $('historySection').open = false;
     $('cardAuditSection').open = false;
     $('record').hidden=false;
-    renderMetrics();renderResults();setBusy(false);
+    renderResults();setBusy(false);
   }
   function applyCanonical(card) {
     const summary = db.leads.find(row => row.id === card.id);
@@ -249,7 +291,6 @@
       $('cardAudit').replaceChildren();
       if ($('cardAuditSection').open) loadCardLog(true);
     }
-    renderMetrics();
     renderResults();
     setBusy(busy);
   }
@@ -318,7 +359,7 @@
     fillSelect($('managerFilter'),[...new Set(db.leads.map(row=>row.manager).filter(Boolean))].sort(),'Все менеджеры');
     fillSelect(edit.elements.stage,db.stages);fillSelect(edit.elements.priority,db.priorities);
     fillSelect(activity.elements.channel,db.actions);fillSelect(activity.elements.result,db.outcomes);
-    renderMetrics();renderResults();
+    renderResults();
   }
   async function mutate(operation) {
     if(busy||!canEdit())return;
@@ -447,7 +488,6 @@
       } finally {
         if (generation === epoch) {
           renderMoveRetries();
-          renderMetrics();
           renderResults();
           setBusy(busy);
         }
