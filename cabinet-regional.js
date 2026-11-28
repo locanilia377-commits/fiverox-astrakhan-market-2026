@@ -1278,11 +1278,16 @@
 
   let accessStaff = [], accessOriginal = null, accessSaving = false;
   const staffDialog=$('staffDialog'), staffForm=$('staffForm');
+  const staffRemoveDialog=$('staffRemoveDialog'), staffRemoveForm=$('staffRemoveForm');
+  let staffRemoveTarget=null, staffRemoving=false;
   const canManageStaff = () => session?.role==='admin';
   const staffReady = () => Number(db?.release?.match(/-r(\d+)$/)?.[1] || 0)>=12;
+  const staffRemovalReady = () => Number(db?.release?.match(/-r(\d+)$/)?.[1] || 0)>=13;
   function clearStaffSession() {
     accessStaff=[];accessOriginal=null;
     if(staffDialog.open)staffDialog.close();
+    if(staffRemoveDialog.open)staffRemoveDialog.close();
+    staffRemoveTarget=null;
     staffForm.reset();$('staffMailForm').reset();$('staffTable').replaceChildren();
     for(const id of ['staffStatus','staffFormStatus','diagnosticEntries'])message(id);
   }
@@ -1292,7 +1297,8 @@
       esc(person.owner?'Владелец':person.role==='legacyEditor'?'Редактор Google Таблицы':roleLabel(person.role)),
       `<span class="access-badge ${person.active?'':'access-disabled'}">${person.active?'Включён':'Отключён'}</span>`,
       esc(person.note || '—'),
-      person.owner?'Владелец':`<button type="button" data-staff-email="${esc(person.email)}">Изменить</button>`,
+      person.owner?'Владелец':`<div class="access-row-actions"><button type="button" data-staff-email="${esc(person.email)}">Изменить</button>${!person.active && staffRemovalReady()?
+        `<button type="button" class="access-danger" data-staff-remove="${esc(person.email)}">Удалить</button>`:''}</div>`,
     ]);
     $('staffTable').innerHTML=deskTable(['Сотрудник','Роль','Доступ','Примечание',''],rows,'В реестре пока нет сотрудников.');
   }
@@ -1326,12 +1332,44 @@
   $('staffAdd').onclick=()=>openStaff();
   $('staffMass').onclick=()=>{if(canCoordinate()){$('regionalAssign').open=!$('regionalAssign').open;}};
   $('staffTable').addEventListener('click',event=>{
+    const removeEmail=event.target.closest('[data-staff-remove]')?.dataset.staffRemove;
+    if(removeEmail){
+      const person=accessStaff.find(row=>row.email===removeEmail);
+      if(!canManageStaff() || !staffRemovalReady() || !person || person.owner || person.active || staffRemoving)return;
+      staffRemoveTarget=person;
+      $('staffRemoveAddress').textContent=person.email;
+      message('staffRemoveStatus');
+      staffRemoveDialog.showModal();
+      return;
+    }
     const email=event.target.closest('[data-staff-email]')?.dataset.staffEmail;
     const person=accessStaff.find(row=>row.email===email);
     if(person)openStaff(person);
   });
   $('staffCancel').onclick=()=>{if(!accessSaving)staffDialog.close();};
   staffDialog.addEventListener('cancel',event=>{if(accessSaving)event.preventDefault();});
+  $('staffRemoveCancel').onclick=()=>{if(!staffRemoving)staffRemoveDialog.close();};
+  staffRemoveDialog.addEventListener('cancel',event=>{if(staffRemoving)event.preventDefault();});
+  staffRemoveForm.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const person=staffRemoveTarget;
+    if(!canManageStaff() || !person || person.owner || person.active || staffRemoving)return;
+    const generation=epoch;
+    staffRemoving=true;
+    for(const button of staffRemoveForm.querySelectorAll('button'))button.disabled=true;
+    message('staffRemoveStatus','Удаляю из реестра…');
+    try {
+      await regionalWrite('crmUserRemove',[person.email,person.revision]);
+      if(generation!==epoch)return;
+      staffRemoveDialog.close();staffRemoveTarget=null;
+      await loadStaff();
+    } catch(error) {
+      if(generation===epoch)message('staffRemoveStatus',error.message,true);
+    } finally {
+      staffRemoving=false;
+      for(const button of staffRemoveForm.querySelectorAll('button'))button.disabled=false;
+    }
+  });
   staffForm.addEventListener('submit',async event=>{
     event.preventDefault();
     if(!canManageStaff()||accessSaving)return;

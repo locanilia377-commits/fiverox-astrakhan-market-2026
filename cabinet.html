@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
 <title>Личный кабинет · FIVEROX Астрахань</title>
-<link rel="stylesheet" href="cabinet.css?v=r4"><script src="crm-config.js?v=r12" defer></script><script src="cabinet-regional.js?v=20261128-access" defer></script>
+<link rel="stylesheet" href="cabinet.css?v=r4"><script src="crm-config.js?v=r13" defer></script><script src="cabinet-regional.js?v=20261128-access-remove" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Перейти к содержимому</a>
@@ -112,6 +112,15 @@
       <label>Примечание<textarea name="note" maxlength="500" rows="2"></textarea></label>
       <p id="staffFormStatus" role="status"></p>
       <div class="actions"><button type="submit" class="primary">Сохранить доступ</button><button type="button" id="staffCancel">Отмена</button></div>
+    </form>
+  </dialog>
+  <dialog id="staffRemoveDialog" class="panel access-dialog" aria-labelledby="staffRemoveTitle">
+    <h2 id="staffRemoveTitle">Удалить сотрудника?</h2>
+    <form id="staffRemoveForm">
+      <p id="staffRemoveAddress"></p>
+      <p>Назначения в карточках и записи журнала CRM сохранятся.</p>
+      <p id="staffRemoveStatus" role="status"></p>
+      <div class="actions"><button type="button" id="staffRemoveCancel" autofocus>Отмена</button><button type="submit" class="access-danger">Удалить из реестра</button></div>
     </form>
   </dialog>
 </div>
@@ -479,6 +488,9 @@ body {color:var(--ink);background:var(--bg);font:14px/1.5 Onest,system-ui,sans-s
 .desk-main :is(#staffStatus,#staffFormStatus,#diagnosticEntries):empty {display:none}
 .desk-main .access-dialog {width:min(580px,calc(100% - 24px));max-height:90vh;overflow:auto;padding:20px}
 .desk-main .access-dialog::backdrop {background:#0b1114ba}
+.desk-main .access-row-actions{display:flex;flex-wrap:wrap;gap:6px}
+.desk-main button.access-danger{border-color:#a75625;color:var(--orange-label)}
+.desk-main #staffRemoveStatus:empty{display:none}
 .desk-main [hidden],.desk-sidebar [hidden],.desk-drawer-backdrop[hidden] {display:none!important}
 @media(max-width:1000px){.desk-main #workspace .heading{flex-wrap:wrap}.desk-main .workspace-tools{justify-content:flex-start}}
 @media(max-width:800px){
