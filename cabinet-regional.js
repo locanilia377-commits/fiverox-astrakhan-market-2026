@@ -216,10 +216,10 @@
   }
   function renderResults() {
     if (!db || mode==='audit') return;
-    const scoped = scopedLeads();
+    const territory = scopedLeads();
+    const scoped = deskScreen==='customers' ? territory.filter(row=>row.stage==='Клиент') : territory;
     qualificationCounts(scoped);
     let rows=matches(scoped);
-    if (deskScreen==='customers') rows=rows.filter(row=>row.stage==='Клиент');
     if (mode==='queue') {
       const order={late:0,today:1,planned:2,none:3};
       rows=rows.filter(row=>dueKind(row)!=='closed').sort((a,b)=>(leadRank(a)-leadRank(b))||(order[dueKind(a)]-order[dueKind(b)])||a.due.localeCompare(b.due)||a.name.localeCompare(b.name,'ru'));
@@ -1061,7 +1061,7 @@
   });
 
   const deskPanels = {
-    leads:['Заявки','Входящие компании и первый контакт'], customers:['Клиенты и точки','Карточки компаний и история работы'],
+    leads:['Заявки','Входящие компании и первый контакт'], customers:['Клиенты и точки','Компании на этапе «Клиент» и история работы'],
     transfers:['Передачи дилерам','Передача клиентов согласованным представителям'], plan:['План действий','Задачи, сроки и следующие контакты'],
     visits:['Посещения','План и факт визитов'], tests:['Тесты плёнок','Запланированные и завершённые тесты'],
     equipment:['Оборудование','Выдача и возврат по карточкам'], sales:['Продажи','Покупки материалов и услуг'],
@@ -1212,7 +1212,9 @@
     $('deskGuidePage').hidden=deskScreen!=='guides';
     $('deskAccessPage').hidden=deskScreen!=='access';
     if (!signed) return;
-    if (! $('requestsPage').hidden) renderResults();
+    $('listMode').parentElement.hidden=deskScreen==='customers';
+    if (deskScreen==='customers' && mode!=='list') setMode('list');
+    else if (!$('requestsPage').hidden) renderResults();
     if (fetchData) loadDeskPanel();
   }
 
