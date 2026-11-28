@@ -690,7 +690,7 @@
   function regionalDirty() {
     if (!canEdit()) return false;
     const survey = regionalSurvey?.id === current?.id && regionalSurvey;
-    return Boolean(survey && JSON.stringify(regionalValues($('regionalSurveyForm'))) !== JSON.stringify(survey.values)) ||
+    return Boolean(survey && Object.entries(regionalValues($('regionalSurveyForm'))).some(([key,value])=>value!==survey.formValues[key])) ||
       ['regionalActionForm','regionalSaleForm','crmEquipmentForm'].some(id=>Array.from($(id).elements).some(field=>
         ['INPUT','TEXTAREA'].includes(field.tagName) && field.value !== field.defaultValue));
   }
@@ -778,7 +778,6 @@
   $('regionalAssign').addEventListener('toggle',()=>{if (canCoordinate() && $('regionalAssign').open) loadRegionalGuide();});
 
   function renderRegionalSurvey(survey) {
-    regionalSurvey=survey;
     const sections=survey.sections.map(section=>{
       const box=document.createElement('fieldset'), fields=document.createElement('div');
       fields.className='grid';
@@ -804,6 +803,7 @@
     $('regionalSurveyFields').replaceChildren(...sections);
     $('regionalSurveyForm').querySelector('button').disabled=!canEdit();
     for (const field of $('regionalSurveyForm').elements) if (field.tagName!=='BUTTON') field.disabled=!canEdit();
+    regionalSurvey={...survey,formValues:regionalValues($('regionalSurveyForm'))};
     $('regionalAction').hidden=$('regionalSale').hidden=!canEdit();
   }
   $('regionalSurvey').addEventListener('toggle',async()=>{
