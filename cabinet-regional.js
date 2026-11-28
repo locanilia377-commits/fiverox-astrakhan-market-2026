@@ -20,7 +20,6 @@
     return null;
   }
   let fast = false;
-  const sectionLinks = [...document.querySelectorAll('[data-section]')];
   let renderedSection = null;
   const areaFilter = $('leadAreaFilter');
   const initialArea = new URLSearchParams(location.search).get('area');
@@ -30,11 +29,11 @@
     url.searchParams.set('area', areaFilter.value);
     history.replaceState(history.state, '', url);
     renderedSection = null;
-    renderResults();
+    showSection();
   });
   function showSection() {
     const requested = location.hash.slice(1);
-    const section = ['market','leads','model'].includes(requested) ? requested : 'crm';
+    const section = ['market','overview','model'].includes(requested) ? requested : 'crm';
     const reading = section !== 'crm';
     $('main').hidden = reading;
     $('research').hidden = !reading;
@@ -42,19 +41,9 @@
       $('researchFrame').src = './index.html?embed=cabinet&area=' + encodeURIComponent($('leadAreaFilter').value) + '#' + section;
       renderedSection = section;
     }
-    for (const link of sectionLinks) {
-      if (link.dataset.section === section) link.setAttribute('aria-current','page');
-      else link.removeAttribute('aria-current');
-    }
+    updateDeskView(!reading);
   }
-  for (const link of sectionLinks) link.addEventListener('click', event => {
-    if (link.dataset.section !== 'crm' && (dirty() || activity.elements.note.value || regionalDirty())) {
-      event.preventDefault();
-      message('cardStatus','Сохраните или отмените правки перед переходом.',true);
-    }
-  });
   window.addEventListener('hashchange',showSection);
-  showSection();
   const uuid = () => crypto.randomUUID();
   const randomProof = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2,'0')).join('');
   const message = (id, text = '', error = false) => { $(id).textContent = text; $(id).classList.toggle('error',error); };
@@ -132,7 +121,8 @@
     message('moveStatus');
     $('resume').hidden = true;
     busy = false;
-    $('workspace').hidden = true; $('login').hidden = false; $('record').hidden = true;
+    $('workspace').hidden = true; $('login').hidden = false; $('record').hidden = $('deskDrawerBackdrop').hidden = true;
+    $('deskWorkData').replaceChildren(); updateDeskView(false);
     $('results').replaceChildren(); $('history').replaceChildren(); $('cardAudit').replaceChildren(); $('auditEntries').replaceChildren();
     $('metrics').replaceChildren(); $('contacts').replaceChildren(); $('diagnosticEntries').replaceChildren();
     for(const id of ['company','companyMeta','cardFacts','identity','count']) $(id).textContent='';
@@ -180,12 +170,12 @@
     ];
     const [total, incoming, assigned, working, overdue, today, clients]=values.map(metrics=>metrics[1]);
     $('metrics').innerHTML = [
-      renderReading('Карточек',total,total,total,'Новые '+incoming+' · назначено '+assigned),
+      renderReading('Всего карточек',rn(total),total,total,'Новые '+rn(incoming)+' · назначено '+rn(assigned)),
       renderReading('В работе',working,working,total,'Из '+total+' карточек'),
       renderReading('Клиенты',clients,clients,total,'Из '+total+' карточек'),
-      renderReading('Просрочено',overdue,overdue,total,'Действий сегодня '+today,overdue?'instrument-alert':''),
+      renderReading('Просроченные контакты',rn(overdue),overdue,total - clients - rows.filter(row=>row.stage==='Отказ').length,
+        rn(overdue)+' из '+rn(total - clients - rows.filter(row=>row.stage==='Отказ').length)+' открытых',overdue?'instrument-alert':''),
     ].join('');
-    renderDiagnostics(values);
   }
   function matches(scoped) {
     const query = $('search').value.trim().toLocaleLowerCase('ru-RU');
@@ -229,6 +219,7 @@
     const scoped = scopedLeads();
     qualificationCounts(scoped);
     let rows=matches(scoped);
+    if (deskScreen==='customers') rows=rows.filter(row=>row.stage==='Клиент');
     if (mode==='queue') {
       const order={late:0,today:1,planned:2,none:3};
       rows=rows.filter(row=>dueKind(row)!=='closed').sort((a,b)=>(leadRank(a)-leadRank(b))||(order[dueKind(a)]-order[dueKind(b)])||a.due.localeCompare(b.due)||a.name.localeCompare(b.name,'ru'));
@@ -285,7 +276,8 @@
     $('cardAudit').replaceChildren();
     $('historySection').open = false;
     $('cardAuditSection').open = false;
-    $('record').hidden=false;
+    const isOpening=$('record').hidden; $('record').hidden=$('deskDrawerBackdrop').hidden=false;
+    if(isOpening) $('company').focus({preventScroll:true});
     renderResults();setBusy(false);
   }
   function applyCanonical(card) {
@@ -597,7 +589,7 @@
       cardRequest += 1;
       if (id && card === null) {
         current = null;
-        $('record').hidden = true;
+        $('record').hidden = $('deskDrawerBackdrop').hidden = true;
         for (const key of ['contacts','history','cardAudit']) $(key).replaceChildren();
         edit.reset();
         activity.reset();
@@ -606,6 +598,7 @@
       if (card) renderCard(card);
       message('workspaceStatus',id && card === null ? 'Список обновлён. Открытой карточки больше нет в CRM.' : '');
       message('cardStatus');
+      loadDeskPanel();
     }catch(error){
       if(generation===epoch)message('workspaceStatus','Не удалось обновить список. Показаны прежние данные. Нажмите «Обновить» ещё раз.',true);
     }
@@ -672,6 +665,7 @@
       message('workspaceStatus');
       const lastMode = storage(modeKey);
       setMode(['list','board','queue','audit'].includes(lastMode) ? lastMode : 'list');
+      showSection();
     } catch (error) {
       if (generation !== epoch) return;
       message('loginStatus','Не удалось загрузить CRM. Повторите загрузку.',true);
@@ -682,6 +676,12 @@
     if (session?.token) restoreWorkspace(session.token);
   });
   $('metrics').after($('regionalWorkspaceTemplate').content.cloneNode(true));
+  $('deskReportPage').append($('regionalReport'));
+  $('deskTransferPage').append($('crmTransfers'));
+  $('deskGuidePage').append($('regionalGuide'),$('coordinatorGuide'));
+  $('deskAccessPage').append($('regionalAssign'),$('admin'));
+  $('workspace').append($('record'),$('deskDrawerBackdrop'));
+  $('regionalReport').open=$('crmTransfers').open=true;
   $('cardAuditSection').after($('regionalCardTemplate').content.cloneNode(true));
   const regionalWrites = new Map();
   let regionalSurvey = null, regionalPreview = null;
@@ -722,7 +722,6 @@
     $('crmTransfers').open=false;
     $('coordinatorGuide').open=false;
     $('coordinatorGuide').hidden=true;
-    $('crmDiagnosticPanel').open=false;
     $('crmReadings').replaceChildren();
     regionalPreview = null;
     $('regionalAssign').hidden = $('regionalAssignConfirm').hidden = true;
@@ -866,18 +865,13 @@
   function renderReading(label,value,part,total,note,tone='') {
     const fraction=total>0 ? Math.min(1,Math.max(0,part/total)) : 0;
     const degrees=Math.round(fraction*2700)/10;
-    return `<article class="metric instrument-gauge ${tone}"><span>${esc(label)}</span>
+    return `<article class="instrument-gauge ${tone}"><h2>${esc(label)}</h2>
       <div class="gauge-face" style="--sweep:${degrees}deg;--needle:${degrees-135}deg">
         <div class="gauge-arc" aria-hidden="true"></div><div class="gauge-ticks" aria-hidden="true"></div>
         <span class="gauge-needle" aria-hidden="true"></span><span class="gauge-hub" aria-hidden="true"></span>
         <strong>${esc(value)}</strong></div><small>${esc(note)}</small></article>`;
   }
 
-  function renderDiagnostics(metrics) {
-    const notes = ['Объём текущего среза','Этап «Не обработан»','Есть ответственный','Активные этапы после первого контакта',
-      'Действия с прошедшей датой','Срок действия сегодня','Дошли до этапа «Клиент»'];
-    $('crmReadings').innerHTML = `<dl>${metrics.map(([label,value],i)=>`<div class="${i===4 && value ? 'diagnostic-alert' : ''}"><dt>${esc(label)}<small>${esc(notes[i])}</small></dt><dd>${esc(value)}</dd></div>`).join('')}</dl>`;
-  }
 
   const transferStatuses = {planned:'Запланировано',sent:'Передано',accepted:'Принято',declined:'Отклонено'};
   const transferForm = $('transferForm');
@@ -935,7 +929,6 @@
     }
   }
 
-  $('crmTransfers').addEventListener('toggle',()=>{if(session?.token && $('crmTransfers').open) readTransfers();});
   $('clearTransfer').addEventListener('click',()=>setTransferFields(null));
   transferForm.addEventListener('submit',async event=>{
     event.preventDefault();
@@ -995,45 +988,36 @@
     }
   });
   async function loadRegionalReport() {
-    const generation=epoch,button=regionalReportForm.querySelector('button');
-    if (!session || button.disabled) return;
+    if (!session?.role) return;
+    const generation=epoch, request=++deskReportRequest, button=regionalReportForm.querySelector('button[type=submit]');
+    const form=regionalValues(regionalReportForm);
+    if (form.period==='custom' && (!form.from || !form.to)) return;
     button.disabled=true;
+    $('regionalReportData').replaceChildren();
     message('regionalReportStatus','Готовлю отчёт…');
     try {
-      const data=await rpc('crmManagerReport',regionalValues(regionalReportForm));
-      if (generation!==epoch) return;
+      const data=await rpc('crmManagerReport',form);
+      if (generation!==epoch || request!==deskReportRequest) return;
       const staff=regionalReportForm.elements.staff, selected=staff.value;
       staff.replaceChildren(new Option('Все сотрудники',''),...data.staff.map(person=>new Option(person.name,person.email)));
-      staff.value=Array.from(staff.options).some(option=>option.value===selected)?selected:'';
-      const {totals,funnel,monthly,retention,completeness,period}=data;
-      const cluster=document.createElement('section');
-      cluster.className='instrument-cluster';
-      const counts=[['Касания',totals.contacts],['Визиты',totals.visits],['Тесты',totals.tests],['Продажи',totals.sales]];
-      const scale=Math.max(...counts.map(row=>row[1]),1);
-      const display=counts.map(([label,value])=>'<div class="stat"><span>'+esc(label)+'</span><strong>'+value+'</strong></div>').join('');
-      cluster.innerHTML=renderReading('Касания',totals.contacts,totals.contacts,scale,'События периода')+
-        '<div class="cluster-display">'+display+'</div>'+
-        renderReading('Продажи',totals.sales,totals.sales,scale,totals.revenue.toLocaleString('ru-RU')+' ₽');
-      $('regionalReportData').replaceChildren(
-        cluster,
-        regionalText('p',dateLabel(period.from)+' – '+dateLabel(period.to)),
-        regionalText('p','Касания '+totals.contacts+' · Визиты '+totals.visits+' · Тесты '+totals.tests+' · Продажи '+totals.sales+' · Выручка '+totals.revenue.toLocaleString('ru-RU')+' ₽'),
-        regionalText('p','Воронка: касание '+funnel.contacted+' · тест '+funnel.tested+' · покупка '+funnel.sold),
-        regionalText('p','За месяц: тесты '+monthly.tests+' · клиенты с тестом '+monthly.tested+' · покупатели '+monthly.sold),
-        regionalText('p','Повторные покупки за '+retention.days+' дней: '+retention.repeated+' из '+retention.mature+' клиентов с завершённым окном'),
-        regionalText('p',retention.buyers
-          ? 'Фактический LTV: '+(retention.revenue/retention.buyers).toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₽ · '+retention.buyers+' новых покупателей'
-          : 'Фактический LTV: — · в выбранном периоде пока нет новых покупателей.'),
-        regionalText('p','Фактический LTV — средняя выручка на клиента до '+dateLabel(data.today)+' среди клиентов с первой покупкой за выбранный период.'),
-        regionalText('p','Карточки '+data.clients.length+' · поля анкет '+completeness.filled),
-        ...data.clients.map(item=>regionalText('p',item.name+' · '+item.city+' · '+item.id+' · '+dateLabel(item.last)+' · '+item.revenue.toLocaleString('ru-RU')+' ₽')));
+      staff.value=[...staff.options].some(option=>option.value===selected)?selected:'';
+      staff.closest('label').hidden=!data.staff.length;
+      renderDeskReport(data);
       message('regionalReportStatus');
-    } catch (error) {
-      if (generation===epoch) message('regionalReportStatus',error.message,true);
-    } finally {button.disabled=false;}
+    } catch(error) {
+      if (generation===epoch && request===deskReportRequest) message('regionalReportStatus',error.message,true);
+    } finally {
+      if (request===deskReportRequest) button.disabled=false;
+    }
   }
   regionalReportForm.addEventListener('submit',event=>{event.preventDefault();loadRegionalReport();});
-  $('regionalReport').addEventListener('toggle',()=>{if ($('regionalReport').open) loadRegionalReport();});
+  regionalReportForm.elements.staff.addEventListener('change',loadRegionalReport);
+  for (const option of regionalReportForm.querySelectorAll('[data-period]')) option.onclick=()=>{
+    regionalReportForm.elements.period.value=option.dataset.period;
+    regionalReportForm.elements.period.dispatchEvent(new Event('change'));
+    for (const item of regionalReportForm.querySelectorAll('[data-period]')) item.setAttribute('aria-pressed',String(item===option));
+    if (option.dataset.period !== 'custom') loadRegionalReport();
+  };
 
   const regionalAssignForm=$('regionalAssignForm'), regionalConfirm=$('regionalAssignConfirm');
   regionalAssignForm.addEventListener('change',()=>{
@@ -1058,7 +1042,7 @@
     }
   });
   regionalConfirm.addEventListener('click',async()=>{
-    if (!regionalPreview || session?.role!=='admin') return;
+    if (!regionalPreview || !canCoordinate()) return;
     const generation=epoch,{target,area,revision}=regionalPreview;
     const selectors=[regionalAssignForm.elements.target,regionalAssignForm.elements.area];
     regionalConfirm.disabled=true;selectors.forEach(field=>field.disabled=true);
@@ -1076,6 +1060,212 @@
     }
   });
 
+  const deskPanels = {
+    leads:['Заявки','Входящие компании и первый контакт'], customers:['Клиенты и точки','Карточки компаний и история работы'],
+    transfers:['Передачи дилерам','Передача клиентов согласованным представителям'], plan:['План действий','Задачи, сроки и следующие контакты'],
+    visits:['Посещения','План и факт визитов'], tests:['Тесты плёнок','Запланированные и завершённые тесты'],
+    equipment:['Оборудование','Выдача и возврат по карточкам'], sales:['Продажи','Покупки материалов и услуг'],
+    'manager-report':['Отчёт менеджера','Клиенты, анкеты, тесты и продажи'], analytics:['Аналитика','Воронка и результаты сопровождения'],
+    guides:['Инструкции','Рабочие инструкции для вашей роли'], access:['Доступ','Назначения и диагностика входа'],
+  };
+  const deskLinks = [...document.querySelectorAll('[data-desk-screen]')];
+  let deskScreen = 'leads', deskRequest = 0, deskReportRequest = 0;
+  const rn = value => new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(value);
+  const rubles = value => rn(value) + ' ₽';
+  const ratio = (part,total) => total ? new Intl.NumberFormat('ru-RU',{style:'percent',maximumFractionDigits:1}).format(part/total) : '—';
+  const deskDirty = () => dirty() || activity.elements.note.value || regionalDirty() || Boolean(pending);
+  const areaLabels = {region:'all',astrakhan:'city',other:'rest'};
+  const workScreens = new Set(['plan','visits','tests','equipment','sales']);
+  const cardPanels = {plan:'regionalAction',visits:'regionalAction',tests:'regionalAction',equipment:'crmEquipment',sales:'regionalSale'};
+  const stateLabels = {planned:'Запланировано',completed:'Выполнено',confirmed:'Подтверждено',issued:'Выдано',returned:'Возвращено'};
+
+  function deskTable(headers, rows, empty) {
+    if (!rows.length) return `<p class="report-detail">${esc(empty)}</p>`;
+    return `<div class="desk-table-wrap"><table class="desk-table"><thead><tr>${headers.map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map(row=>`<tr>${row.map(cell=>`<td>${cell}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  }
+  const deskLead = row => `<button type="button" data-desk-lead="${esc(row.id)}">${esc(row.name)}</button>`;
+  const dashStat = (label,value,note) => `<div class="stat desk-stat"><span class="stat-label">${esc(label)}</span><strong>${esc(value)}</strong><small>${esc(note)}</small></div>`;
+  const dashPanel = (title,content) => `<section class="report-panel box"><h2>${esc(title)}</h2>${content}</section>`;
+  const reportRange = period => !period ? '' : period.from === period.to ? dateLabel(period.from) : dateLabel(period.from)+' — '+dateLabel(period.to);
+
+  function renderDeskReport(data) {
+    const {totals,funnel,monthly,retention,completeness,period,month,clients}=data;
+    const allFields=clients.length*(completeness.fieldsPerClient || 0), filled=completeness.filled;
+    const ratios = values => `<dl class="report-ratios">${values.map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>`;
+    const stages=[['Контакт',funnel.contacted],['Тест',funnel.tested],['Продажа',funnel.sold]];
+    const names=['Контакт → тест','Тест → продажа','Контакт → продажа'];
+    const values=[ratio(funnel.tested,funnel.contacted),ratio(funnel.sold,funnel.tested),ratio(funnel.sold,funnel.contacted)];
+    const funnelHtml=`<ol class="report-funnel" aria-label="Клиенты на этапах воронки">${stages.map(([stage,n])=>`<li><span>${stage}</span><strong>${rn(n)}</strong></li>`).join('')}</ol>`;
+    const clientRows=clients.map(row=>[deskLead(row),esc(row.city || '—'),esc(dateLabel(row.last)),rn(row.contacts),rn(row.visits),rn(row.tests),
+      `${rn(row.filled)} из ${rn(completeness.fieldsPerClient)}`,rubles(row.revenue)]);
+    $('regionalReportData').innerHTML=`<p class="report-dates">${esc(reportRange(period))} · время Москвы</p>
+      <section class="instrument-cluster" aria-label="Итоги за период">
+       ${renderReading('Полнота анкет',ratio(filled,allFields),filled,allFields,`${rn(filled)} из ${rn(allFields)} полей`)}
+       <div class="cluster-display">
+        ${dashStat('Отработанные клиенты',rn(clients.length),'Уникальные карточки')}
+        ${dashStat('Контакты и визиты',rn(totals.contacts+totals.visits),`${rn(totals.contacts)} контактов · ${rn(totals.visits)} визитов`)}
+        ${dashStat('Завершённые тесты',rn(totals.tests),'С датой проведения')}
+        ${dashStat('Продажи',rubles(totals.revenue),`${rn(totals.sales)} подтверждённых записей`)}
+       </div>
+       ${renderReading('Контакт → продажа',ratio(funnel.sold,funnel.contacted),funnel.sold,funnel.contacted,`${rn(funnel.sold)} из ${rn(funnel.contacted)} клиентов`)}
+      </section><div class="report-grid">
+       ${dashPanel('Полнота анкет',allFields ? `<p>Заполнено ${rn(filled)} · пусто ${rn(allFields-filled)}</p><p class="report-detail">${rn(completeness.fieldsPerClient)} полей на карточку. Учитываются поля из базы.</p>`:'<p class="report-detail">За период нет отработанных клиентов с анкетами.</p>')}
+       ${dashPanel('Воронка за период',funnelHtml+ratios(names.map((label,index)=>[label,values[index]]))+
+         '<p class="report-detail">Уникальные клиенты. Тест и продажа следуют после контакта или визита до окончания периода.</p>')}
+       ${dashPanel('Тест → продажа за месяц',`<p class="report-detail">${esc(reportRange(month))}</p><strong>${ratio(monthly.sold,monthly.tested)}</strong>
+         <p>Купили после теста · ${rn(monthly.sold)} из ${rn(monthly.tested)} клиентов</p><p class="report-detail">Завершённых тестов · ${rn(monthly.tests)}.</p>`)}
+       ${dashPanel('Возвращаемость и LTV',ratios([[`Повторные покупки за ${retention.days} дней`,ratio(retention.repeated,retention.mature)],
+         ['Фактический LTV',retention.buyers ? rubles(retention.revenue/retention.buyers) : '—']])+
+         `<p class="report-detail">Повторили покупку в другой день · ${rn(retention.repeated)} из ${rn(retention.mature)} клиентов с полным окном.</p>
+         <p class="report-detail">LTV — выручка до ${esc(dateLabel(data.today))} на одного из ${rn(retention.buyers)} клиентов с первой покупкой за период.</p>`)}
+      </div>${dashPanel('Отработанные клиенты',deskTable(['Клиент','Город','Последняя работа','Контакты','Визиты','Тесты','Поля анкеты','Продажи'],clientRows,'За период пока нет отработанных клиентов.'))}`;
+  }
+
+  function deskBars(items) {
+    const max=Math.max(...items.map(([,value])=>value),1);
+    return items.map(([label,value,display=rn(value)])=>`<div class="desk-bar-label"><span>${esc(label)}</span><strong>${esc(display)}</strong></div>
+      <div class="desk-bar" aria-hidden="true"><span style="width:${value/max*100}%"></span></div>`).join('');
+  }
+
+  function renderDeskAnalytics(data) {
+    const {today,retention,months,buyers,late}=data, rows=scopedLeads();
+    const readouts=[['Накопленная выручка',rubles(retention.revenue),'Подтверждённые продажи материалов и услуг'],
+      ['Повторные покупки · 60 дней',ratio(retention.repeated,retention.mature),`${rn(retention.repeated)} из ${rn(retention.mature)} завершённых окон`],
+      ['Покупающие точки',rn(retention.buyers),'Есть подтверждённая покупка'],['Просроченные действия',rn(late.length),'Срок действия прошёл']];
+    const stats=readouts.map(([label,value,note],index)=>`<div class="${index===3&&late.length?'diagnostic-alert':''}"><dt>${esc(label)}<small>${esc(note)}</small></dt><dd>${esc(value)}</dd></div>`).join('');
+    $('crmReadings').innerHTML=`<section class="diagnostics"><header><span>Показания CRM</span><time datetime="${esc(today)}">${esc(dateLabel(today))}</time></header><dl>${stats}</dl></section>
+      <div class="analytics-grid">
+      ${dashPanel('Распределение по этапам',deskBars(db.stages.map(stage=>[stage,rows.filter(row=>row.stage===stage).length])))}
+      ${dashPanel('Продажи за шесть месяцев',deskBars(months.map(row=>[row.month.split('-').reverse().join('.'),row.revenue,rubles(row.revenue)])))}</div>
+      ${dashPanel('Просроченные действия',deskTable(['Точка','Срок','Действие'],late.map(item=>[deskLead(item),esc(dateLabel(item.date)),esc(item.action)]),'Просроченных действий нет.'))}
+      ${dashPanel('История покупок по клиентам',deskTable(['Точка','Первый заказ','Последний заказ','Число записей','Выручка'],buyers.map(item=>[deskLead(item),esc(dateLabel(item.first)),esc(dateLabel(item.last)),rn(item.purchases),rubles(item.revenue)]),'Подтверждённых продаж нет.'))}`;
+  }
+
+  function renderDeskWork(rows) {
+    const empty = 'В выбранной территории пока нет записей.';
+    const details = rows.map(item=>[deskLead(item),esc(item.city),esc(dateLabel(item.date)),esc(stateLabels[item.status] || item.status),esc(item.detail),
+      item.value === undefined ? '—' : rubles(item.value)]);
+    if (deskScreen !== 'sales') details.forEach(row=>row.pop());
+    if (deskScreen==='sales') {
+      $('deskWorkData').innerHTML=deskTable(['Точка','Город','Дата','Статус','Товар / услуга','Сумма'],details,empty);
+    } else {
+      $('deskWorkData').innerHTML=deskTable(['Точка','Город','Дата','Статус','Детали'],details,empty);
+    }
+    const select=$('deskWorkLead');
+    const previous=select.value;
+    select.replaceChildren(new Option('Выберите компанию',''),...scopedLeads().map(row=>new Option(row.name+' · '+row.city,row.id)));
+    if ([...select.options].some(option=>option.value===previous)) select.value=previous;
+  }
+
+  async function loadDeskPanel() {
+    if (!session?.token || !db) return;
+    const view=deskScreen, territory=areaFilter.value, request=++deskRequest, generation=epoch;
+    if (view==='manager-report') {
+      $('regionalReport').open=true;
+      $('regionalReportForm').elements.area.value=areaLabels[territory];
+      return loadRegionalReport();
+    }
+    if (view==='transfers') { $('crmTransfers').open=true; return readTransfers(); }
+    if (view!=='analytics' && !workScreens.has(view)) return;
+    const analytics=view==='analytics', target=$(analytics ? 'crmReadings':'deskWorkData');
+    target.textContent='Загружаю данные…';
+    try {
+      const data=analytics ? await rpc('crmAnalytics',territory) : await rpc('crmWorkList',territory,view);
+      if (request!==deskRequest || generation!==epoch) return;
+      if (analytics) renderDeskAnalytics(data); else renderDeskWork(data);
+    } catch (error) {
+      if (request!==deskRequest || generation!==epoch) return;
+      target.textContent=error.message;
+      const retry=regionalText('button','Повторить загрузку');retry.type='button';retry.onclick=loadDeskPanel;target.append(retry);
+    }
+  }
+
+  function updateDeskView(fetchData = true) {
+    const hash=location.hash.slice(1);
+    deskScreen=Object.hasOwn(deskPanels,hash) ? hash : 'leads';
+    if (deskScreen==='access' && session?.role && !canCoordinate()) deskScreen='leads';
+    if (deskScreen==='transfers' && session?.role && $('crmTransfers').hidden) deskScreen='leads';
+    const [title,description]=deskPanels[deskScreen], signed=session?.role && db;
+    for (const link of deskLinks) {
+      if (link.dataset.deskScreen===deskScreen) link.setAttribute('aria-current','page');
+      else link.removeAttribute('aria-current');
+      if (link.dataset.deskScreen==='transfers') link.hidden=Boolean(signed && $('crmTransfers').hidden);
+      if (link.dataset.deskScreen==='access') link.hidden=!signed || !canCoordinate();
+    }
+    for (const link of document.querySelectorAll('[data-research-link]')) {
+      const url=new URL('./index.html',location.href);url.searchParams.set('area',areaFilter.value);url.hash=link.dataset.researchLink;
+      link.href=url.href;
+    }
+    $('deskCrumb').textContent=signed ? title : 'Личный кабинет';
+    $('deskSession').textContent=signed ? roleLabel(regionalRole()) : 'Вход в CRM';
+    $('deskTitle').textContent=title;
+    $('deskDescription').textContent=description;
+    document.title=title+' · FIVEROX Астрахань';
+    $('deskLoginFooter').hidden=Boolean(signed);
+    $('requestsPage').hidden=!['leads','customers'].includes(deskScreen);
+    $('crmDiagnosticPanel').hidden=deskScreen!=='analytics';
+    $('deskWorkPage').hidden=!workScreens.has(deskScreen);
+    $('deskWorkPicker').hidden=!canEdit();
+    $('deskReportPage').hidden=deskScreen!=='manager-report';
+    $('deskTransferPage').hidden=deskScreen!=='transfers';
+    $('deskGuidePage').hidden=deskScreen!=='guides';
+    $('deskAccessPage').hidden=deskScreen!=='access';
+    if (!signed) return;
+    if (! $('requestsPage').hidden) renderResults();
+    if (fetchData) loadDeskPanel();
+  }
+
+  function closeDeskCard(announce = true) {
+    if (busy || deskDirty()) {
+      if (announce) message('cardStatus','Сохраните или отмените правки перед закрытием карточки.',true);
+      return false;
+    }
+    const trigger=current?.id;
+    cardRequest+=1;current=null;
+    clearRegionalCard();edit.reset();activity.reset();
+    $('record').hidden=$('deskDrawerBackdrop').hidden=true;
+    if (db) renderResults();
+    if (trigger && announce) document.querySelector(`[data-id="${CSS.escape(trigger)}"]`)?.focus({preventScroll:true});
+    return true;
+  }
+
+  function closeDeskMenu() { $('deskSidebar').classList.remove('desk-open');$('deskMenu').setAttribute('aria-expanded','false'); }
+  $('deskMenu').addEventListener('click',()=>{
+    const open=$('deskSidebar').classList.toggle('desk-open');
+    $('deskMenu').setAttribute('aria-expanded',String(open));
+  });
+  for (const link of [...deskLinks,...document.querySelectorAll('[data-research-link]')]) {
+    link.addEventListener('click',event=>{
+      if (deskDirty()) {event.preventDefault();message('cardStatus','Сохраните или отмените правки перед переходом.',true);return;}
+      closeDeskMenu();
+      if (link.dataset.deskScreen) closeDeskCard(false);
+    });
+  }
+  $('deskCloseCard').onclick=()=>closeDeskCard();
+  $('deskDrawerBackdrop').onclick=()=>closeDeskCard();
+  window.addEventListener('keydown',event=>{
+    if (event.key==='Escape') {
+      if (!$('record').hidden) closeDeskCard();
+      else closeDeskMenu();
+    }
+  });
+  $('deskWorkPicker').addEventListener('submit',async event=>{
+    event.preventDefault();const id=$('deskWorkLead').value;
+    if (!id) return;
+    await loadCard(id);
+    if (current?.id===id && cardPanels[deskScreen]) {
+      const panel=$(cardPanels[deskScreen]);panel.open=true;panel.scrollIntoView({block:'nearest'});
+      if (deskScreen==='visits' || deskScreen==='tests') $('regionalActionForm').elements.kind.value=deskScreen==='visits' ? 'visit':'test';
+    }
+  });
+  $('workspace').addEventListener('click',async event=>{
+    const button=event.target.closest('[data-desk-lead]');
+    if (!button) return;
+    await loadCard(button.dataset.deskLead);
+  });
+
+  showSection();
   const rememberedToken = storage(storageKey);
   if (rememberedToken) restoreWorkspace(rememberedToken);
   window.addEventListener('beforeunload',event=>{if(session&&(dirty()||pending||moves.size||activity.elements.note.value||regionalDirty()||regionalWrites.size)){event.preventDefault();event.returnValue='';}});
