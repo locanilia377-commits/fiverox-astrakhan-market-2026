@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
 <title>Личный кабинет · FIVEROX Астрахань</title>
-<link rel="stylesheet" href="cabinet.css?v=r4"><script src="crm-config.js?v=r5" defer></script><script src="cabinet-regional.js?v=20261128-r9" defer></script>
+<link rel="stylesheet" href="cabinet.css?v=r4"><script src="crm-config.js?v=r5" defer></script><script src="cabinet-regional.js?v=20261128-r9.1" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Перейти к содержимому</a>
@@ -111,6 +111,18 @@
       <div class="actions"><button type="submit">Сохранить действие</button></div>
     </form><p id="regionalActionStatus" role="status"></p>
   </details>
+  <details id="crmEquipment" hidden><summary>Оборудование</summary>
+    <form id="crmEquipmentForm" class="grid">
+      <label>Движение<select name="movement"><option value="issued">Выдача</option><option value="returned">Возврат</option></select></label>
+      <label>Дата<input type="date" name="date" required></label>
+      <label>Оборудование<input name="equipment" maxlength="254" required></label>
+      <label>Количество<input type="number" name="quantity" min="1" step="1" required></label>
+      <label>Договор<input name="contract" maxlength="254" required></label>
+      <label>Заметка<textarea name="note" maxlength="1500" rows="2"></textarea></label>
+      <div class="actions"><button type="submit">Сохранить движение</button></div>
+    </form>
+    <p id="crmEquipmentStatus" role="status"></p><div id="crmEquipmentRecords"></div>
+  </details>
   <details id="regionalSale"><summary>Продажи материалов и услуг</summary>
     <form id="regionalSaleForm" class="grid">
       <label>Категория<select name="category"><option value="material">Материал</option><option value="service">Услуга</option></select></label>
@@ -127,7 +139,7 @@
 <style>
   .regional-tools { display:grid; gap:.6rem; margin-top:1rem; margin-bottom:1rem }
   .regional-tools h3,.regional-tools p { overflow-wrap:anywhere }
-  :root{--brand-apex-teal:#25847d;--brand-ice-teal:#b1f4eb;--brand-carbon:#193437;--brand-obsidian:#12292d;--brand-graphite:#243d42;--brand-deep-teal:#29635e;--brand-titanium:#c7ddda;--brand-teal-wash:#254345;--orange:#ef7429;--orange-label:#ffd0ae;--orange-wash:#542e24;--ink:#f0fbf7}
+  :root{--brand-apex-teal:#25847d;--brand-ice-teal:#b1f4eb;--brand-carbon:#193437;--brand-obsidian:#12292d;--brand-graphite:#243d42;--brand-deep-teal:#29635e;--brand-titanium:#c7ddda;--brand-teal-wash:#254345;--orange:#FF6A00;--orange-label:#ffd0ae;--orange-wash:#542e24;--ink:#f0fbf7}
   .instrument-grid .metric,.instrument-cluster .metric{background-color:var(--brand-carbon);color:var(--ink)}
   .instrument-grid .metric>span,.instrument-cluster .metric>span{color:var(--ink);font-weight:650}
   .diagnostics summary{font-weight:650;cursor:pointer}

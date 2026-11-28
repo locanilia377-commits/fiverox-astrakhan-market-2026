@@ -666,6 +666,8 @@
       managerField.readOnly=regionalRole()==='manager';
       $('regionalAction').hidden=$('regionalSale').hidden=!canEdit();
       $('activityForm').hidden=!canEdit();
+      $('crmEquipment').hidden=!(Number((workspace.data.release||'').match(/-r(\d+)$/)?.[1])>=10);
+      $('crmEquipmentForm').hidden=!canEdit();
       $('release').textContent=workspace.data.release || config?.release || '';
       message('workspaceStatus');
       const lastMode = storage(modeKey);
@@ -689,11 +691,15 @@
     if (!canEdit()) return false;
     const survey = regionalSurvey?.id === current?.id && regionalSurvey;
     return Boolean(survey && JSON.stringify(regionalValues($('regionalSurveyForm'))) !== JSON.stringify(survey.values)) ||
-      ['regionalActionForm','regionalSaleForm'].some(id=>Array.from($(id).elements).some(field=>
+      ['regionalActionForm','regionalSaleForm','crmEquipmentForm'].some(id=>Array.from($(id).elements).some(field=>
         ['INPUT','TEXTAREA'].includes(field.tagName) && field.value !== field.defaultValue));
   }
   function clearRegionalCard() {
     regionalSurvey = null;
+    $('crmEquipment').open=false;
+    $('crmEquipmentRecords').replaceChildren();
+    message('crmEquipmentStatus');
+    $('crmEquipmentForm').reset();
     $('regionalSurveyFields').replaceChildren();
     $('regionalSurveyForm').querySelector('button').disabled = true;
     for (const id of ['regionalSurvey','regionalAction','regionalSale']) {
@@ -947,6 +953,38 @@
       if(generation===epoch)message('transferStatus',error.message,true);
     } finally{button.disabled=false;}
   });
+  const equipmentForm=$('crmEquipmentForm');
+  async function readEquipment(id) {
+    const generation=epoch;
+    message('crmEquipmentStatus','Читаю журнал оборудования…');
+    try {
+      const rows=await rpc('crmEquipmentList',id);
+      if (generation!==epoch || current?.id!==id) return;
+      $('crmEquipmentRecords').replaceChildren(...(rows.length ? rows.map(row=>regionalText('p',
+        [dateLabel(row.date),row.movement==='issued'?'Выдача':'Возврат',
+          row.equipment+' × '+row.quantity,'Договор '+row.contract,row.actor,row.note].filter(Boolean).join(' · ')
+      )) : [regionalText('p','Выдач и возвратов по этой точке пока нет.')]));
+      message('crmEquipmentStatus');
+    } catch (error) { if (generation===epoch && current?.id===id) message('crmEquipmentStatus',error.message,true); }
+  }
+  $('crmEquipment').addEventListener('toggle',()=>{
+    if ($('crmEquipment').open && ! $('crmEquipment').hidden && current?.id) readEquipment(current.id);
+  });
+  equipmentForm.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if (!current?.id || !canEdit()) return;
+    const leadId=current.id, generation=epoch, values=regionalValues(equipmentForm);
+    const button=equipmentForm.querySelector('button');
+    button.disabled=true;
+    try {
+      await regionalWrite('crmEquipmentSave',[{leadId,...values,quantity:Number(values.quantity)}]);
+      if (generation===epoch && current?.id===leadId) {
+        equipmentForm.reset();
+        await readEquipment(leadId);
+      }
+    } catch (error) { if (generation===epoch && current?.id===leadId) message('crmEquipmentStatus',error.message,true); }
+    finally { button.disabled=false; }
+  });
 
   const regionalReportForm=$('regionalReportForm');
   regionalReportForm.elements.period.addEventListener('change',()=>{
@@ -983,6 +1021,10 @@
         regionalText('p','Воронка: касание '+funnel.contacted+' · тест '+funnel.tested+' · покупка '+funnel.sold),
         regionalText('p','За месяц: тесты '+monthly.tests+' · клиенты с тестом '+monthly.tested+' · покупатели '+monthly.sold),
         regionalText('p','Повторные покупки за '+retention.days+' дней: '+retention.repeated+' из '+retention.mature+' клиентов с завершённым окном'),
+        regionalText('p',retention.buyers
+          ? 'Фактический LTV: '+(retention.revenue/retention.buyers).toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₽ · '+retention.buyers+' новых покупателей'
+          : 'Фактический LTV: — · в выбранном периоде пока нет новых покупателей.'),
+        regionalText('p','Фактический LTV — средняя выручка на клиента до '+dateLabel(data.today)+' среди клиентов с первой покупкой за выбранный период.'),
         regionalText('p','Карточки '+data.clients.length+' · поля анкет '+completeness.filled),
         ...data.clients.map(item=>regionalText('p',item.name+' · '+item.city+' · '+item.id+' · '+dateLabel(item.last)+' · '+item.revenue.toLocaleString('ru-RU')+' ₽')));
       message('regionalReportStatus');
