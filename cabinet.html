@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
 <title>Личный кабинет · FIVEROX Астрахань</title>
-<link rel="stylesheet" href="cabinet.css?v=r4"><script src="crm-config.js?v=r11" defer></script><script src="cabinet-regional.js?v=20261128-dagestan-3" defer></script>
+<link rel="stylesheet" href="cabinet.css?v=r4"><script src="crm-config.js?v=r12" defer></script><script src="cabinet-regional.js?v=20261128-access" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Перейти к содержимому</a>
@@ -50,7 +50,8 @@
   <a data-research-link="market" href="./index.html#market">← Вернуться к рынку региона</a>
  </div>
  <section id="workspace" hidden>
-  <div class="heading"><div><h1 id="deskTitle">Заявки</h1><p id="deskDescription" class="mode-note"></p><p id="identity" class="muted"></p></div><div class="workspace-tools"><label>Территория<select id="leadAreaFilter">
+  <div class="heading"><div><h1 id="deskTitle">Заявки</h1><p id="deskDescription" class="mode-note"></p><p id="identity" class="muted"></p></div>
+              <div id="staffActions" class="access-actions" hidden><button id="staffAdd" type="button" class="access-primary">+ Добавить сотрудника</button><button id="staffMass" type="button">Массовое назначение</button></div><div class="workspace-tools" id="workspaceTools"><label>Территория<select id="leadAreaFilter">
     <option value="region">Вся область</option><option value="astrakhan">Астрахань</option><option value="other">Область вне Астрахани</option></select></label><a id="crmSheet" class="button" hidden target="_blank" rel="noopener">Открыть CRM-таблицу</a><button id="refresh" type="button">Обновить</button><button id="logout" type="button">Выйти</button></div></div>
   <p id="workspaceStatus" class="status" role="status"></p>
   <div id="requestsPage">
@@ -80,8 +81,41 @@
     <label>Компания<select id="deskWorkLead" required></select></label><button class="primary" type="submit">Открыть карточку</button>
   </form><div id="deskWorkData" class="panel" aria-live="polite"></div></section>
   <div id="deskReportPage" hidden></div><div id="deskTransferPage" hidden></div>
-  <div id="deskGuidePage" hidden></div><div id="deskAccessPage" hidden></div>
-  <details id="admin" class="panel admin" hidden><summary>Доступ и диагностика</summary><p>Выдайте менеджеру права редактора в закрытой CRM-таблице. Для отзыва удалите его доступ к файлу. Следующий запрос кабинета проверит актуальные права.</p><button type="button" id="diagnostics">Проверить отправку кодов</button><div id="diagnosticEntries"></div></details>
+  <div id="deskGuidePage" hidden></div>
+  <div id="deskAccessPage" hidden>
+  <p id="staffStorage" class="access-note">CRM Астрахани и Астраханской области · рабочие данные сохраняются в закрытую Google Таблицу. Доступом управляет владелец.</p>
+  <section id="staffRoster">
+    <p id="staffStatus" role="status"></p>
+    <div id="staffTable" class="panel access-table"></div>
+    <p class="access-note">Собственник видит всю рабочую базу в режиме просмотра. Координатор ведёт базу, назначает ответственных и оформляет передачи. Менеджер ведёт назначенные ему карточки. Представитель дилера видит переданные ему карточки в режиме просмотра.</p>
+  </section>
+  <section id="admin" class="panel access-mail" hidden>
+    <h2>Проверка отправки кода</h2>
+    <form id="staffMailForm">
+      <label>Номер запроса<input name="reference" maxlength="36" autocomplete="off" required></label>
+      <button type="submit">Проверить отправку</button>
+      <p id="diagnosticEntries" role="status"></p>
+    </form>
+  </section>
+  <dialog id="staffDialog" class="panel access-dialog" aria-labelledby="staffDialogTitle">
+    <h2 id="staffDialogTitle">Добавить сотрудника</h2>
+    <form id="staffForm">
+      <div class="grid">
+        <label>Email для входа<input name="email" type="email" maxlength="254" required></label>
+        <label>Имя<input name="name" maxlength="254"></label>
+        <label>Роль<select name="role" required>
+          <option value="manager">Менеджер</option><option value="coordinator">Координатор</option>
+          <option value="owner_viewer">Собственник</option><option value="dealer_rep">Представитель дилера</option>
+        </select></label>
+        <label>Доступ<select name="active"><option value="true">Включён</option><option value="false">Отключён</option></select></label>
+      </div>
+      <label>Примечание<textarea name="note" maxlength="500" rows="2"></textarea></label>
+      <p id="staffFormStatus" role="status"></p>
+      <div class="actions"><button type="submit" class="primary">Сохранить доступ</button><button type="button" id="staffCancel">Отмена</button></div>
+    </form>
+  </dialog>
+</div>
+
  </section>
 </main>
 <footer class="container muted">FIVEROX · Рынок и CRM · <span id="release"></span></footer>
@@ -428,6 +462,23 @@ body {color:var(--ink);background:var(--bg);font:14px/1.5 Onest,system-ui,sans-s
 .desk-main #crmDiagnosticPanel h2 {font-size:17px}
 .desk-main .mode-note {font-size:12px;color:var(--muted);margin:8px 0 14px}
 .desk-main .login-note {margin-top:14px}
+.desk-main .access-note {background:#123237;color:var(--ink);border:1px solid #007980;border-radius:10px;padding:15px 18px;margin:0 0 22px;line-height:1.65}
+.desk-main .access-actions {display:flex;flex-wrap:wrap;gap:9px;align-items:center}
+.desk-main .access-actions .access-primary,.desk-main .access-dialog .primary {background:#00a8af;color:var(--bg);border-color:#00a8af;font-weight:750}
+.desk-main .access-table {overflow:hidden;padding:0;margin-bottom:20px}
+.desk-main .access-table .desk-table-wrap {margin:0}
+.desk-main .access-table .desk-table {min-width:640px;font-size:1rem}
+.desk-main .access-table :is(th,td) {padding:14px 16px;vertical-align:middle}
+.desk-main .access-table th {background:var(--bg);font-size:.78rem;letter-spacing:.025em;text-transform:uppercase}
+.desk-main .access-table td small {display:block;color:var(--muted);margin-top:3px}
+.desk-main .access-badge {display:inline-block;border:1px solid #007980;border-radius:6px;padding:3px 8px;color:var(--brand-ice-teal);background:#123237;font-weight:600;font-size:.8rem}
+.desk-main .access-disabled {background:var(--orange-wash);border-color:#a75625;color:var(--orange-label)}
+.desk-main .access-mail {padding:17px}
+.desk-main .access-mail form,.desk-main .access-dialog form {display:grid;gap:12px;margin-top:14px}
+.desk-main .access-mail button {justify-self:start}
+.desk-main :is(#staffStatus,#staffFormStatus,#diagnosticEntries):empty {display:none}
+.desk-main .access-dialog {width:min(580px,calc(100% - 24px));max-height:90vh;overflow:auto;padding:20px}
+.desk-main .access-dialog::backdrop {background:#0b1114ba}
 .desk-main [hidden],.desk-sidebar [hidden],.desk-drawer-backdrop[hidden] {display:none!important}
 @media(max-width:1000px){.desk-main #workspace .heading{flex-wrap:wrap}.desk-main .workspace-tools{justify-content:flex-start}}
 @media(max-width:800px){

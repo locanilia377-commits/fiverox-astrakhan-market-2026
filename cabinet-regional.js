@@ -605,7 +605,6 @@
     finally{if(generation===epoch)setBusy(false);}
   });
   $('logout').addEventListener('click',async()=>{const token=session?.token;endSession();if(token)try{await api('crmEmailLogout',token);}catch{message('loginStatus','Карточки закрыты. Сервер не подтвердил выход. Сессия истечёт автоматически.');}});
-  $('diagnostics').addEventListener('click',async()=>{try{const entries=await rpc('crmDiagnostics');const labels={submitted:'Передано отправителю',ineligible:'Адрес не допущен',throttled:'Лимит частоты',quota_exhausted:'Почтовая квота исчерпана',transport_failure:'Ошибка отправки',not_configured:'Отправка не настроена',internal_failure:'Ошибка сервера'};$('diagnosticEntries').replaceChildren(...entries.slice().reverse().map(entry=>{const item=document.createElement('p');item.textContent=[entry.at,labels[entry.result]||entry.result,entry.requestId].join(' · ');return item;}));}catch(error){message('workspaceStatus',error.message,true);}});
   async function requestCode() {
     const generation=epoch;
     email=$('requestCode').elements.email.value.trim();proof=randomProof();
@@ -680,6 +679,7 @@
   $('deskTransferPage').append($('crmTransfers'));
   $('deskGuidePage').append($('regionalGuide'),$('coordinatorGuide'));
   $('deskAccessPage').append($('regionalAssign'),$('admin'));
+  $('workspace').prepend($('staffStorage'));
   $('workspace').append($('record'),$('deskDrawerBackdrop'));
   $('regionalReport').open=$('crmTransfers').open=true;
   $('cardAuditSection').after($('regionalCardTemplate').content.cloneNode(true));
@@ -711,6 +711,7 @@
   }
   function clearRegionalWorkspace() {
     clearRegionalCard();
+    clearStaffSession();
     regionalWrites.clear();
     transferRows=[];
     transferStaff=[];
@@ -1066,7 +1067,7 @@
     visits:['Посещения','План и факт визитов'], tests:['Тесты плёнок','Запланированные и завершённые тесты'],
     equipment:['Оборудование','Выдача и возврат по карточкам'], sales:['Продажи','Покупки материалов и услуг'],
     'manager-report':['Отчёт менеджера','Клиенты, анкеты, тесты и продажи'], analytics:['Аналитика','Воронка и результаты сопровождения'],
-    guides:['Инструкции','Рабочие инструкции для вашей роли'], access:['Доступ','Назначения и диагностика входа'],
+    guides:['Инструкции','Рабочие инструкции для вашей роли'], access:['Доступ сотрудников','Передайте сотруднику адрес кабинета после сохранения доступа.'],
   };
   const deskLinks = [...document.querySelectorAll('[data-desk-screen]')];
   let deskScreen = 'leads', deskRequest = 0, deskReportRequest = 0;
@@ -1161,6 +1162,7 @@
   async function loadDeskPanel() {
     if (!session?.token || !db) return;
     const view=deskScreen, territory=areaFilter.value, request=++deskRequest, generation=epoch;
+    if (view==='access') return loadStaff();
     if (view==='manager-report') {
       $('regionalReport').open=true;
       $('regionalReportForm').elements.area.value=areaLabels[territory];
@@ -1187,6 +1189,7 @@
     if (deskScreen==='access' && session?.role && !canCoordinate()) deskScreen='leads';
     if (deskScreen==='transfers' && session?.role && $('crmTransfers').hidden) deskScreen='leads';
     const [title,description]=deskPanels[deskScreen], signed=session?.role && db;
+    const accessView=deskScreen==='access', showRoster=Boolean(signed && accessView && canManageStaff());
     for (const link of deskLinks) {
       if (link.dataset.deskScreen===deskScreen) link.setAttribute('aria-current','page');
       else link.removeAttribute('aria-current');
@@ -1199,8 +1202,8 @@
     }
     $('deskCrumb').textContent=signed ? title : 'Личный кабинет';
     $('deskSession').textContent=signed ? roleLabel(regionalRole()) : 'Вход в CRM';
-    $('deskTitle').textContent=title;
-    $('deskDescription').textContent=description;
+    $('deskTitle').textContent=accessView && signed && !showRoster?'Массовое назначение':title;
+    $('deskDescription').textContent=accessView && signed && !showRoster?'Назначение ответственных в выбранной территории.':description;
     document.title=title+' · FIVEROX Астрахань';
     $('deskLoginFooter').hidden=Boolean(signed);
     $('requestsPage').hidden=!['leads','customers'].includes(deskScreen);
@@ -1210,7 +1213,13 @@
     $('deskReportPage').hidden=deskScreen!=='manager-report';
     $('deskTransferPage').hidden=deskScreen!=='transfers';
     $('deskGuidePage').hidden=deskScreen!=='guides';
-    $('deskAccessPage').hidden=deskScreen!=='access';
+    $('deskAccessPage').hidden=!accessView;
+    $('staffStorage').hidden=!showRoster;
+    $('staffRoster').hidden=!showRoster;
+    $('staffAdd').hidden=!showRoster;
+    $('staffAdd').disabled=!staffReady();
+    $('staffActions').hidden=!accessView;
+    $('workspaceTools').hidden=accessView;
     if (!signed) return;
     $('listMode').parentElement.hidden=deskScreen==='customers';
     if (deskScreen==='customers' && mode!=='list') setMode('list');
@@ -1265,6 +1274,106 @@
     const button=event.target.closest('[data-desk-lead]');
     if (!button) return;
     await loadCard(button.dataset.deskLead);
+  });
+
+  let accessStaff = [], accessOriginal = null, accessSaving = false;
+  const staffDialog=$('staffDialog'), staffForm=$('staffForm');
+  const canManageStaff = () => session?.role==='admin';
+  const staffReady = () => Number(db?.release?.match(/-r(\d+)$/)?.[1] || 0)>=12;
+  function clearStaffSession() {
+    accessStaff=[];accessOriginal=null;
+    if(staffDialog.open)staffDialog.close();
+    staffForm.reset();$('staffMailForm').reset();$('staffTable').replaceChildren();
+    for(const id of ['staffStatus','staffFormStatus','diagnosticEntries'])message(id);
+  }
+  function renderStaffTable() {
+    const rows=accessStaff.map(person=>[
+      `<strong>${esc(person.name || person.email)}</strong>${person.name? `<small>${esc(person.email)}</small>`:''}`,
+      esc(person.owner?'Владелец':person.role==='legacyEditor'?'Редактор Google Таблицы':roleLabel(person.role)),
+      `<span class="access-badge ${person.active?'':'access-disabled'}">${person.active?'Включён':'Отключён'}</span>`,
+      esc(person.note || '—'),
+      person.owner?'Владелец':`<button type="button" data-staff-email="${esc(person.email)}">Изменить</button>`,
+    ]);
+    $('staffTable').innerHTML=deskTable(['Сотрудник','Роль','Доступ','Примечание',''],rows,'В реестре пока нет сотрудников.');
+  }
+  async function loadStaff() {
+    if (!canManageStaff()) return;
+    if (!staffReady()) {message('staffStatus','Реестр будет доступен после обновления сервера.',true);return;}
+    const generation=epoch, request=deskRequest;
+    message('staffStatus','Загружаю реестр…');
+    try {
+      const rows=await rpc('crmUsers');
+      if (generation!==epoch || request!==deskRequest || deskScreen!=='access') return;
+      accessStaff=rows;renderStaffTable();message('staffStatus');
+    } catch (error) {
+      if (generation===epoch && request===deskRequest) message('staffStatus',error.message,true);
+    }
+  }
+  function openStaff(person = null) {
+    if (!canManageStaff() || !staffReady() || accessSaving || person?.owner) return;
+    accessOriginal=person;
+    staffForm.reset();
+    staffForm.elements.email.value=person?.email || '';
+    staffForm.elements.email.readOnly=Boolean(person);
+    staffForm.elements.name.value=person?.name || '';
+    staffForm.elements.role.value=person && person.role!=='legacyEditor'?person.role:'manager';
+    staffForm.elements.active.value=String(person?.active ?? true);
+    staffForm.elements.note.value=person?.note || '';
+    $('staffDialogTitle').textContent=person?'Изменить доступ':'Добавить сотрудника';
+    message('staffFormStatus');
+    staffDialog.showModal();
+  }
+  $('staffAdd').onclick=()=>openStaff();
+  $('staffMass').onclick=()=>{if(canCoordinate()){$('regionalAssign').open=!$('regionalAssign').open;}};
+  $('staffTable').addEventListener('click',event=>{
+    const email=event.target.closest('[data-staff-email]')?.dataset.staffEmail;
+    const person=accessStaff.find(row=>row.email===email);
+    if(person)openStaff(person);
+  });
+  $('staffCancel').onclick=()=>{if(!accessSaving)staffDialog.close();};
+  staffDialog.addEventListener('cancel',event=>{if(accessSaving)event.preventDefault();});
+  staffForm.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(!canManageStaff()||accessSaving)return;
+    const generation=epoch, values=regionalValues(staffForm);
+    const record={...values,active:values.active==='true'};
+    accessSaving=true;
+    for(const field of staffForm.elements)field.disabled=true;
+    message('staffFormStatus','Сохраняю доступ…');
+    try{
+      await regionalWrite('crmUserSave',[accessOriginal?.revision ?? null,record]);
+      if(generation!==epoch)return;
+      staffDialog.close();
+      await loadStaff();
+      if($('regionalAssign').open)loadRegionalGuide();
+    }catch(error){
+      if(generation===epoch)message('staffFormStatus',error.message,true);
+    }finally{
+      accessSaving=false;
+      for(const field of staffForm.elements)field.disabled=false;
+    }
+  });
+  $('staffMailForm').addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(!canManageStaff())return;
+    const form=event.currentTarget, reference=form.elements.reference.value.trim().toLowerCase();
+    if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(reference)){
+      message('diagnosticEntries','Введите полный номер запроса с экрана входа.',true);return;
+    }
+    const generation=epoch, button=form.querySelector('button');
+    button.disabled=true;message('diagnosticEntries','Проверяю отправку…');
+    const labels={submitted:'Google принял письмо к отправке.',ineligible:'У адреса нет активного доступа.',
+      throttled:'Сработал лимит частоты.',quota_exhausted:'Почтовая квота исчерпана.',
+      transport_failure:'Ошибка отправки.',not_configured:'Отправка отключена.',internal_failure:'Ошибка сервера.',
+      mail_authorization_required:'Требуется разрешение Google на отправку.',mail_service_unavailable:'Почтовый сервис недоступен.'};
+    try {
+      const entries=await rpc('crmDiagnostics');
+      if(generation!==epoch)return;
+      const attempt=entries.find(row=>row.requestId.toLowerCase()===reference);
+      message('diagnosticEntries',attempt?attempt.at+' МСК · '+(labels[attempt.result]||'Запрос завершился ошибкой.'):'Запрос не найден среди недавних.');
+    } catch(error) {
+      if(generation===epoch)message('diagnosticEntries',error.message,true);
+    } finally {button.disabled=false;}
   });
 
   showSection();
