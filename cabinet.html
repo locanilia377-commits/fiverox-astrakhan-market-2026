@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
 <title>Личный кабинет · FIVEROX Астрахань</title>
-<link rel="stylesheet" href="cabinet.css?v=r4"><script src="crm-config.js?v=r5" defer></script><script src="cabinet-regional.js?v=20261128" defer></script>
+<link rel="stylesheet" href="cabinet.css?v=r4"><script src="crm-config.js?v=r5" defer></script><script src="cabinet-regional.js?v=20261128-r9" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Перейти к содержимому</a>
@@ -25,11 +25,12 @@
   <div class="eyebrow">CRM FIVEROX</div><h1>Работа с партнёрами</h1><p>Карточки, этапы продаж и история общения в одном кабинете.</p>
   <form id="requestCode"><label>Электронная почта<input name="email" type="email" autocomplete="email" maxlength="254" required placeholder="Адрес с доступом к CRM"></label><button class="primary" type="submit">Получить код</button></form>
   <form id="verifyCode" hidden><p id="destination"></p><label>Код из письма<input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" required></label><div class="actions"><button class="primary" type="submit">Войти в кабинет</button><button type="button" id="changeEmail">Другой адрес</button><button type="button" id="resend">Отправить ещё раз</button></div></form>
-  <p id="loginStatus" class="status" role="status"></p><button id="resume" type="button" hidden>Повторить загрузку кабинета</button><p class="muted">Доступ получают владелец CRM-таблицы и добавленные им редакторы. Вход сохраняется в этой вкладке до 12 часов.</p>
+  <p id="loginStatus" class="status" role="status"></p><button id="resume" type="button" hidden>Повторить загрузку кабинета</button><p class="muted">Доступ получают пользователи с рабочей ролью или действующим разрешением владельца. Вход сохраняется в этой вкладке до 12 часов.</p>
  </section>
  <section id="workspace" hidden>
   <div class="heading"><div><div class="eyebrow">Кабинет менеджера</div><h1>Партнёры Астрахани</h1><p id="identity" class="muted"></p></div><div class="actions"><a id="crmSheet" class="button" hidden target="_blank" rel="noopener">Открыть CRM-таблицу</a><button id="refresh" type="button">Обновить</button><button id="logout" type="button">Выйти</button></div></div>
-  <div id="metrics" class="metrics" aria-live="polite"></div>
+  <div id="metrics" class="instrument-grid" aria-label="Показатели заявок" aria-live="polite"></div>
+  <details id="crmDiagnosticPanel" class="diagnostics"><summary>Диагностика CRM</summary><div id="crmReadings"></div></details>
   <section class="panel controls"><div class="toolbar"><div class="views" role="group" aria-label="Вид CRM"><button id="listMode" type="button" aria-pressed="true">Список</button><button id="boardMode" type="button" aria-pressed="false">Воронка</button><button id="queueMode" type="button" aria-pressed="false">Очередь</button><button id="auditMode" type="button" aria-pressed="false">Журнал</button></div><span id="count" class="muted"></span></div>
    <div class="filters"><label>Территория<select id="leadAreaFilter">
     <option value="region">Вся область</option><option value="astrakhan">Астрахань</option><option value="other">Область вне Астрахани</option></select></label><label>Поиск<input id="search" type="search" placeholder="Название, город или ID"></label><label>Этап<select id="stageFilter"><option value="">Все этапы</option></select></label><label>Ответственный<select id="managerFilter"><option value="">Все менеджеры</option></select></label><label>Следующее действие<select id="dueFilter"><option value="">Все даты</option><option value="late">Просрочено</option><option value="today">Сегодня</option><option value="planned">Запланировано</option><option value="none">Без срока</option></select></label><label>Квалификация<select id="qualificationFilter"><option value="">Все</option><option value="call">К обзвону</option><option value="Подтверждено">Подтверждённые</option><option value="Кандидат">Кандидаты</option></select></label></div>
@@ -57,6 +58,27 @@
 <template id="regionalWorkspaceTemplate">
   <div class="regional-tools">
     <details id="regionalGuide" class="panel"><summary>Инструкция менеджера</summary><div id="regionalGuideItems"></div><p id="regionalGuideStatus" role="status"></p></details>
+    <details id="coordinatorGuide" class="panel" hidden><summary>Инструкция координатора</summary>
+      <ol>
+        <li>Выберите территорию. Проверьте «К обзвону», нагрузку по ответственным и просроченные действия.</li>
+        <li>Согласуйте назначения с менеджерами и проверьте состав перед подтверждением. Сверьте автора в журнале.</li>
+        <li>Передавайте клиента только согласованному представителю дилера. Чтобы сменить получателя, создайте новую передачу. Статус «Отклонено» закрывает просмотр по активной передаче.</li>
+        <li>Сверяйте касания, визиты, тесты, продажи и просроченные действия в отчётах за день, неделю, месяц и свой период.</li>
+      </ol>
+      <p><a href="./index.html?area=region#overview">Рыночная обстановка</a> · <a href="https://docs.google.com/spreadsheets/d/1DhzTPMzple-yXiCDVt-sObkUdNIPPwskREBQcsoqr4M/edit#gid=61128101">Очередь из исследования</a></p>
+    </details>
+    <details id="crmTransfers" class="panel" hidden><summary>Передачи дилерам</summary>
+      <form id="transferForm" class="grid" hidden>
+        <label>Точка<select name="leadId" required></select></label>
+        <label>Дилер<input name="dealer" maxlength="254" required></label>
+        <label>Представитель<select name="representative" required></select></label>
+        <label>Статус<select name="status"></select></label>
+        <label>Следующий контакт<input name="due" type="date"></label>
+        <label>Результат<input name="result" maxlength="1500"></label>
+        <div class="actions"><button class="primary" type="submit">Сохранить передачу</button><button id="clearTransfer" type="button">Новая передача</button></div>
+      </form>
+      <p id="transferStatus" role="status"></p><div id="transferList"></div>
+    </details>
     <details id="regionalReport" class="panel"><summary>Отчёт руководителя</summary>
       <form id="regionalReportForm" class="grid">
         <label>Период<select name="period"><option value="day">День</option><option value="week">Неделя</option><option value="month">Месяц</option><option value="custom">Свой период</option></select></label>
@@ -105,8 +127,161 @@
 <style>
   .regional-tools { display:grid; gap:.6rem; margin-top:1rem; margin-bottom:1rem }
   .regional-tools h3,.regional-tools p { overflow-wrap:anywhere }
+  :root{--brand-apex-teal:#25847d;--brand-ice-teal:#b1f4eb;--brand-carbon:#193437;--brand-obsidian:#12292d;--brand-graphite:#243d42;--brand-deep-teal:#29635e;--brand-titanium:#c7ddda;--brand-teal-wash:#254345;--orange:#ef7429;--orange-label:#ffd0ae;--orange-wash:#542e24;--ink:#f0fbf7}
+  .instrument-grid .metric,.instrument-cluster .metric{background-color:var(--brand-carbon);color:var(--ink)}
+  .instrument-grid .metric>span,.instrument-cluster .metric>span{color:var(--ink);font-weight:650}
+  .diagnostics summary{font-weight:650;cursor:pointer}
+  #crmReadings{margin-top:12px}
+  .transfer-record{border-top:1px solid var(--line);padding:12px 0;overflow-wrap:anywhere}
+  .transfer-record p{margin:.3rem 0}
   .regional-tools .grid,.editor-panel details .grid,#regionalSurveyFields .grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)) }
   #regionalSurveyFields fieldset { min-width:0; border:1px solid #8886; border-radius:.65rem; padding:.75rem; margin:.6rem 0 }
   #regionalSurveyFields input,#regionalSurveyFields textarea,#regionalSurveyFields select { width:100%;min-width:0 }
+.instrument-grid,
+.instrument-cluster {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(8px, 1vw, 16px);
+  margin: 0 0 18px;
+}
+.instrument-gauge {
+  --gauge-color: var(--brand-apex-teal);
+  --gauge-readout: var(--brand-ice-teal);
+  color: var(--ink);
+  text-align: center;
+  min-width: 0;
+  padding: 14px 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--gauge-color) 48%, var(--line));
+  border-radius: 14px;
+  background: radial-gradient(ellipse at 50% 35%, color-mix(in srgb, var(--gauge-color) 23%, var(--brand-carbon)), var(--brand-carbon) 76%);
+  box-shadow: inset 0 2px color-mix(in srgb, var(--gauge-color) 62%, transparent);
+}
+.instrument-grid > :first-child,
+.instrument-cluster > :last-child,
+.instrument-alert {
+  --gauge-color: var(--orange);
+  --gauge-readout: var(--orange-label);
+}
+.instrument-alert h2 { color: var(--orange-label); }
+.instrument-gauge h2 { font-size: clamp(.8rem, 1.2vw, 1rem); line-height: 1.25; margin: 0; }
+.instrument-gauge small { display: block; color: var(--brand-titanium); font-size: .75rem; line-height: 1.3; }
+.gauge-face { position: relative; aspect-ratio: 1; width: min(100%, 140px); margin: 2px auto -13px; }
+.gauge-arc,
+.gauge-ticks { position: absolute; inset: 0; border-radius: 50%; }
+.gauge-arc {
+  background: conic-gradient(from 225deg, var(--gauge-color) var(--sweep),
+    color-mix(in srgb, var(--gauge-color) 16%, var(--line)) 0 270deg, transparent 0);
+  mask: radial-gradient(transparent 61%, #000 62%);
+}
+.gauge-ticks {
+  inset: 8%;
+  background: repeating-conic-gradient(from 225deg, var(--gauge-readout) 0 1.4deg, transparent 1.4deg 9deg);
+  mask: radial-gradient(transparent 64%, #000 66%) intersect,
+    conic-gradient(from 225deg, #000 0 270deg, transparent 0);
+}
+.gauge-needle {
+  position: absolute;
+  width: 2px;
+  height: 29%;
+  left: calc(50% - 1px);
+  bottom: 50%;
+  border-radius: 2px;
+  background: var(--gauge-readout);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--gauge-color) 52%, transparent);
+  transform: rotate(var(--needle));
+  transform-origin: 50% 100%;
+}
+.gauge-hub { position: absolute; inset: 47%; border-radius: 50%; background: var(--gauge-readout); }
+.gauge-face strong {
+  position: absolute;
+  inset: 62% 0 auto;
+  font: 700 clamp(1.08rem, 2.2vw, 1.6rem)/1.15 ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  background: var(--brand-obsidian);
+  color: var(--gauge-readout);
+  border-radius: 4px;
+  width: fit-content;
+  padding: 0 .16em;
+  margin: auto;
+}
+.instrument-cluster {
+  grid-template-columns: minmax(115px, 1fr) minmax(0, 2fr) minmax(115px, 1fr);
+  padding: clamp(8px, 1.4vw, 16px);
+  background: linear-gradient(135deg, var(--brand-graphite), var(--brand-obsidian) 65%, var(--orange-wash));
+  border: 1px solid color-mix(in srgb, var(--orange) 48%, var(--line));
+  border-radius: 18px;
+  box-shadow: inset 0 -3px 6px #0008;
+}
+.cluster-display {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: center;
+  gap: 9px;
+  min-width: 0;
+}
+.cluster-display .stat {
+  min-width: 0;
+  background: var(--brand-teal-wash);
+  border-color: var(--brand-deep-teal);
+  padding: 11px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.cluster-display .stat strong {
+  color: var(--brand-ice-teal);
+  font: 700 clamp(1rem, 2.1vw, 1.85rem)/1.18 ui-monospace, monospace;
+}
+.cluster-display .stat small { color: var(--brand-titanium); font-size: .75rem; }
+.cluster-display .stat-label { color: var(--ink); font-size: .8rem; }
+.cluster-display .stat:last-child {
+  background: var(--orange-wash);
+  border-color: color-mix(in srgb, var(--orange) 54%, var(--line));
+}
+.cluster-display .stat:last-child strong { color: var(--orange-label); }
+.diagnostics {
+  color: var(--orange-label);
+  padding: clamp(10px, 2vw, 18px);
+  margin-bottom: 18px;
+  border: 2px solid color-mix(in srgb, var(--orange) 60%, var(--line));
+  border-radius: 16px;
+  background: linear-gradient(155deg, var(--orange-wash), var(--brand-carbon) 50%);
+  box-shadow: inset 0 2px var(--orange), inset 0 -3px 8px #0008;
+}
+.diagnostics header {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 0 9px;
+  font: 700 .78rem/1.4 ui-monospace, monospace;
+}
+.diagnostics time { white-space: nowrap; color: var(--brand-titanium); }
+.diagnostics dl {
+  margin: 0;
+  padding: 0 clamp(10px, 2vw, 24px);
+  background: color-mix(in srgb, var(--brand-deep-teal) 22%, var(--brand-obsidian));
+  border: 1px solid var(--brand-deep-teal);
+  border-radius: 7px;
+}
+.diagnostics dl > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0;
+}
+.diagnostics dl > div + div { border-top: 1px solid color-mix(in srgb, var(--brand-deep-teal) 46%, var(--line)); }
+.diagnostics dt { color: var(--ink); font-weight: 650; line-height: 1.35; }
+.diagnostics dt small { display: block; margin-top: 3px; color: var(--brand-titanium); font-size: .75rem; font-weight: 400; }
+.diagnostics dd {
+  margin: 0;
+  text-align: right;
+  color: var(--brand-ice-teal);
+  font: 700 clamp(.94rem, 2vw, 1.55rem)/1.2 ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
+.diagnostics dl > div:first-child dd, .diagnostics .diagnostic-alert dd { color: var(--orange-label); }
+
+@media(max-width:720px){.instrument-grid,.instrument-cluster{grid-template-columns:repeat(2,minmax(0,1fr))}.cluster-display{grid-column:1/-1;grid-row:2}}
+@media(max-width:380px){.diagnostics dl>div{grid-template-columns:minmax(0,1fr)}.diagnostics dd{text-align:left}}
 </style>
 </body></html>

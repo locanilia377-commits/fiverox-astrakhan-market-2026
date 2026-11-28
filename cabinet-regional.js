@@ -59,7 +59,7 @@
   const randomProof = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2,'0')).join('');
   const message = (id, text = '', error = false) => { $(id).textContent = text; $(id).classList.toggle('error',error); };
   const dateLabel = value => value ? value.split('-').reverse().join('.') : 'Не задан';
-  const roleLabel = role => role === 'admin' ? 'Администратор' : 'Редактор';
+  const roleLabel = role => crmRegionalRoles[role] || 'Просмотр';
   const canEdit = () => session?.role === 'admin' || session?.role === 'editor';
   const dirty = () => current?.fields && keys.some(key => edit.elements[key].value !== current.fields[key]);
   $('release').textContent = config?.release || '';
@@ -178,7 +178,14 @@
       ['Действия сегодня',rows.filter(row=>dueKind(row)==='today').length],
       ['Клиенты',rows.filter(row=>row.stage==='Клиент').length],
     ];
-    $('metrics').innerHTML = values.map(([label,value])=>'<article class="metric"><span>'+esc(label)+'</span><strong>'+value+'</strong></article>').join('');
+    const [total, incoming, assigned, working, overdue, today, clients]=values.map(metrics=>metrics[1]);
+    $('metrics').innerHTML = [
+      renderReading('Карточек',total,total,total,'Новые '+incoming+' · назначено '+assigned),
+      renderReading('В работе',working,working,total,'Из '+total+' карточек'),
+      renderReading('Клиенты',clients,clients,total,'Из '+total+' карточек'),
+      renderReading('Просрочено',overdue,overdue,total,'Действий сегодня '+today,overdue?'instrument-alert':''),
+    ].join('');
+    renderDiagnostics(values);
   }
   function matches(scoped) {
     const query = $('search').value.trim().toLocaleLowerCase('ru-RU');
@@ -646,13 +653,19 @@
       if (generation !== epoch) return;
       Object.assign(session,workspace.session);
       setWorkspaceData(workspace.data);
-      $('identity').textContent=session.email+' · '+roleLabel(session.role);
+      $('identity').textContent=session.email+' · '+roleLabel(regionalRole());
       $('admin').hidden=session.role!=='admin';
       $('crmSheet').hidden=session.role!=='admin';
       if(session.sheetUrl)$('crmSheet').href=session.sheetUrl;
       $('login').hidden=true;
       $('workspace').hidden=false;
-      $('regionalAssign').hidden=session.role!=='admin';
+      $('regionalAssign').hidden=!canCoordinate();
+      $('coordinatorGuide').hidden=!canCoordinate();
+      $('crmTransfers').hidden=!session.regionalRole || !['admin','coordinator','dealer_rep'].includes(regionalRole());
+      const managerField=edit.elements.manager;
+      managerField.readOnly=regionalRole()==='manager';
+      $('regionalAction').hidden=$('regionalSale').hidden=!canEdit();
+      $('activityForm').hidden=!canEdit();
       $('release').textContent=workspace.data.release || config?.release || '';
       message('workspaceStatus');
       const lastMode = storage(modeKey);
@@ -673,6 +686,7 @@
 
   function regionalValues(form) { return Object.fromEntries(new FormData(form)); }
   function regionalDirty() {
+    if (!canEdit()) return false;
     const survey = regionalSurvey?.id === current?.id && regionalSurvey;
     return Boolean(survey && JSON.stringify(regionalValues($('regionalSurveyForm'))) !== JSON.stringify(survey.values)) ||
       ['regionalActionForm','regionalSaleForm'].some(id=>Array.from($(id).elements).some(field=>
@@ -692,6 +706,18 @@
   function clearRegionalWorkspace() {
     clearRegionalCard();
     regionalWrites.clear();
+    transferRows=[];
+    transferStaff=[];
+    transferLeads=[];
+    setTransferFields(null);
+    $('transferList').replaceChildren();
+    message('transferStatus');
+    $('crmTransfers').hidden=true;
+    $('crmTransfers').open=false;
+    $('coordinatorGuide').open=false;
+    $('coordinatorGuide').hidden=true;
+    $('crmDiagnosticPanel').open=false;
+    $('crmReadings').replaceChildren();
     regionalPreview = null;
     $('regionalAssign').hidden = $('regionalAssignConfirm').hidden = true;
     for (const id of ['regionalGuide','regionalReport','regionalAssign']) {
@@ -744,7 +770,7 @@
     }
   }
   $('regionalGuide').addEventListener('toggle',()=>{if (session && $('regionalGuide').open) loadRegionalGuide();});
-  $('regionalAssign').addEventListener('toggle',()=>{if (session?.role==='admin' && $('regionalAssign').open) loadRegionalGuide();});
+  $('regionalAssign').addEventListener('toggle',()=>{if (canCoordinate() && $('regionalAssign').open) loadRegionalGuide();});
 
   function renderRegionalSurvey(survey) {
     regionalSurvey=survey;
@@ -771,7 +797,9 @@
       return box;
     });
     $('regionalSurveyFields').replaceChildren(...sections);
-    $('regionalSurveyForm').querySelector('button').disabled=false;
+    $('regionalSurveyForm').querySelector('button').disabled=!canEdit();
+    for (const field of $('regionalSurveyForm').elements) if (field.tagName!=='BUTTON') field.disabled=!canEdit();
+    $('regionalAction').hidden=$('regionalSale').hidden=!canEdit();
   }
   $('regionalSurvey').addEventListener('toggle',async()=>{
     if (!$('regionalSurvey').open || !current?.fields || regionalSurvey?.id===current.id) return;
@@ -822,6 +850,104 @@
       } finally {if (generation===epoch && current?.id===leadId) button.disabled=false;}
     });
   }
+  const crmRegionalRoles = {
+    admin: 'Владелец / администратор', owner_viewer: 'Собственник', coordinator: 'Координатор',
+    manager: 'Менеджер', dealer_rep: 'Представитель дилера', legacyEditor: 'Редактор', editor: 'Редактор', viewer: 'Просмотр',
+  };
+  const regionalRole = () => session?.regionalRole || session?.role;
+  const canCoordinate = () => ['admin','coordinator'].includes(regionalRole());
+
+  function renderReading(label,value,part,total,note,tone='') {
+    const fraction=total>0 ? Math.min(1,Math.max(0,part/total)) : 0;
+    const degrees=Math.round(fraction*2700)/10;
+    return `<article class="metric instrument-gauge ${tone}"><span>${esc(label)}</span>
+      <div class="gauge-face" style="--sweep:${degrees}deg;--needle:${degrees-135}deg">
+        <div class="gauge-arc" aria-hidden="true"></div><div class="gauge-ticks" aria-hidden="true"></div>
+        <span class="gauge-needle" aria-hidden="true"></span><span class="gauge-hub" aria-hidden="true"></span>
+        <strong>${esc(value)}</strong></div><small>${esc(note)}</small></article>`;
+  }
+
+  function renderDiagnostics(metrics) {
+    const notes = ['Объём текущего среза','Этап «Не обработан»','Есть ответственный','Активные этапы после первого контакта',
+      'Действия с прошедшей датой','Срок действия сегодня','Дошли до этапа «Клиент»'];
+    $('crmReadings').innerHTML = `<dl>${metrics.map(([label,value],i)=>`<div class="${i===4 && value ? 'diagnostic-alert' : ''}"><dt>${esc(label)}<small>${esc(notes[i])}</small></dt><dd>${esc(value)}</dd></div>`).join('')}</dl>`;
+  }
+
+  const transferStatuses = {planned:'Запланировано',sent:'Передано',accepted:'Принято',declined:'Отклонено'};
+  const transferForm = $('transferForm');
+  let transferRows = [];
+  let transferSelected = null;
+  let transferLeads = [];
+  let transferStaff = [];
+
+  function setTransferFields(row) {
+    transferSelected=row || null;
+    transferForm.reset();
+    fillSelect(transferForm.elements.representative,Array.from(new Set([...transferStaff, row?.representative].filter(Boolean))),'Выберите представителя');
+    transferForm.elements.leadId.replaceChildren(new Option('Выберите точку',''),...transferLeads.map(l=>new Option(l.name+' · '+l.city+' · '+l.id,l.id)));
+    transferForm.elements.leadId.value=row?.leadId||'';
+    transferForm.elements.representative.value=row?.representative||'';
+    transferForm.elements.dealer.value=row?.dealer||'';
+    transferForm.elements.due.value=row?.due||'';
+    transferForm.elements.result.value=row?.result||'';
+    const statuses=row?.assignedAt ? row.status==='declined' ? ['declined'] : ['sent','accepted','declined'] : ['planned','sent'];
+    transferForm.elements.status.replaceChildren(...statuses.map(key=>new Option(transferStatuses[key],key)));
+    transferForm.elements.status.value=row?.status||'planned';
+    transferForm.elements.leadId.disabled=Boolean(row);
+    transferForm.elements.representative.disabled=Boolean(row?.assignedAt);
+  }
+
+  async function readTransfers() {
+    const generation=epoch;
+    message('transferStatus','Загружаю передачи…');
+    try {
+      const entries=await rpc('crmTransferWorkspace');
+      if (generation!==epoch) return;
+      transferRows=entries.transfers;
+      transferLeads=scopedLeads();
+      transferStaff=entries.representatives;
+      const scoped=new Set(transferLeads.map(row=>row.id));
+      transferForm.hidden=!entries.canTransfer;
+      setTransferFields(null);
+      const rows=transferRows.filter(row=>scoped.has(row.leadId)).reverse().map(row=>{
+        const article=document.createElement('article');article.className='transfer-record';
+        article.append(
+          regionalText('strong',row.dealer+' · '+(transferStatuses[row.status]||'Статус уточняется')),
+          regionalText('p',transferLeads.find(l=>l.id===row.leadId)?.name||row.leadId),
+          regionalText('p',[row.representative,row.due ? 'Контакт '+dateLabel(row.due):'',row.result].filter(Boolean).join(' · ')),
+        );
+        if (entries.canTransfer) {
+          const button=regionalText('button','Открыть передачу');button.type='button';
+          button.addEventListener('click',()=>setTransferFields(row));article.append(button);
+        }
+        return article;
+      });
+      $('transferList').replaceChildren(...(rows.length?rows:[regionalText('p','В этой территории передач пока нет.')]));
+      message('transferStatus');
+    } catch (error) {
+      if (generation===epoch) message('transferStatus',error.message,true);
+    }
+  }
+
+  $('crmTransfers').addEventListener('toggle',()=>{if(session?.token && $('crmTransfers').open) readTransfers();});
+  $('clearTransfer').addEventListener('click',()=>setTransferFields(null));
+  transferForm.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if (!canCoordinate()) return;
+    const generation=epoch;
+    const values=regionalValues(transferForm);
+    const data={...values,leadId:transferForm.elements.leadId.value,representative:transferForm.elements.representative.value,
+      id:transferSelected?.id||'',revision:transferSelected?.updatedAt||''};
+    const button=transferForm.querySelector('button[type=submit]');
+    button.disabled=true;
+    try {
+      await regionalWrite('crmTransferSave',[data]);
+      if(generation===epoch) await readTransfers();
+    } catch(error) {
+      if(generation===epoch)message('transferStatus',error.message,true);
+    } finally{button.disabled=false;}
+  });
+
   const regionalReportForm=$('regionalReportForm');
   regionalReportForm.elements.period.addEventListener('change',()=>{
     const custom=regionalReportForm.elements.period.value==='custom';
@@ -842,7 +968,16 @@
       staff.replaceChildren(new Option('Все сотрудники',''),...data.staff.map(person=>new Option(person.name,person.email)));
       staff.value=Array.from(staff.options).some(option=>option.value===selected)?selected:'';
       const {totals,funnel,monthly,retention,completeness,period}=data;
+      const cluster=document.createElement('section');
+      cluster.className='instrument-cluster';
+      const counts=[['Касания',totals.contacts],['Визиты',totals.visits],['Тесты',totals.tests],['Продажи',totals.sales]];
+      const scale=Math.max(...counts.map(row=>row[1]),1);
+      const display=counts.map(([label,value])=>'<div class="stat"><span>'+esc(label)+'</span><strong>'+value+'</strong></div>').join('');
+      cluster.innerHTML=renderReading('Касания',totals.contacts,totals.contacts,scale,'События периода')+
+        '<div class="cluster-display">'+display+'</div>'+
+        renderReading('Продажи',totals.sales,totals.sales,scale,totals.revenue.toLocaleString('ru-RU')+' ₽');
       $('regionalReportData').replaceChildren(
+        cluster,
         regionalText('p',dateLabel(period.from)+' – '+dateLabel(period.to)),
         regionalText('p','Касания '+totals.contacts+' · Визиты '+totals.visits+' · Тесты '+totals.tests+' · Продажи '+totals.sales+' · Выручка '+totals.revenue.toLocaleString('ru-RU')+' ₽'),
         regionalText('p','Воронка: касание '+funnel.contacted+' · тест '+funnel.tested+' · покупка '+funnel.sold),
