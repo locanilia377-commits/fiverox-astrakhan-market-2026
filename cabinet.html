@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
 <title>Личный кабинет · FIVEROX Астрахань</title>
-<link rel="stylesheet" href="cabinet.css?v=r4"><script src="crm-config.js?v=r10" defer></script><script src="cabinet-regional.js?v=20261128-dagestan" defer></script>
+<link rel="stylesheet" href="cabinet.css?v=r4"><script src="crm-config.js?v=r11" defer></script><script src="cabinet-regional.js?v=20261128-dagestan" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Перейти к содержимому</a>
@@ -43,7 +43,7 @@
   <h1>Войти в личный кабинет</h1><p class="login-note">Рабочие карточки открываются после входа с доступом от владельца.</p>
   <form id="requestCode"><p>Введите адрес, на который вам выдали доступ.</p><label>Электронная почта<input name="email" type="email" autocomplete="email" maxlength="254" required></label><button class="primary" type="submit">Получить код</button></form>
   <form id="verifyCode" hidden><p id="destination"></p><label>Код из письма<input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" required></label><div class="actions"><button class="primary" type="submit">Войти по коду</button><button type="button" id="changeEmail">Другой адрес</button><button type="button" id="resend">Запросить новый код</button></div></form>
-  <p id="loginStatus" class="status" role="status"></p><button id="resume" type="button" hidden>Повторить загрузку кабинета</button>
+  <p id="loginStatus" class="status" role="status"></p><button id="resume" type="button" hidden>Повторить загрузку кабинета</button><p class="login-note">Вход сохраняется в этой вкладке до 12 часов.</p>
  </section>
  <div id="deskLoginFooter" class="desk-login-footer">
   <p>ООО «Автопленки» · FIVEROX. Доступом управляет владелец.</p>
@@ -366,6 +366,8 @@ body {color:var(--ink);background:var(--bg);font:14px/1.5 Onest,system-ui,sans-s
 .desk-main main.container {flex:1;width:min(1440px,calc(100% - 56px));padding:24px 0 42px}
 .desk-main footer.container {width:100%;margin-top:auto;border-top:1px solid var(--line);padding:20px 30px;font-size:11px}
 .desk-main .panel,.desk-main .box,.desk-stat {background:var(--brand-carbon);border-color:var(--line);color:var(--ink)}
+.desk-main label {color:var(--muted)}
+.desk-main #login label {color:var(--ink)}
 .desk-main input,.desk-main select,.desk-main textarea {background:var(--bg);color:var(--ink);border-color:#45565C;min-width:0}
 .desk-main button,.desk-main .button {background:var(--brand-carbon);color:var(--ink);border-color:#45565C}
 .desk-main button.primary,.desk-main .button.primary {background:var(--orange);border-color:var(--orange);color:var(--bg);font-weight:750}
